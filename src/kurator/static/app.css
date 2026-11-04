@@ -18,6 +18,27 @@ header.top strong { font-size: 16px; }
 header.top nav { display: flex; gap: 14px; }
 header.top form { margin-left: auto; }
 main { max-width: 1240px; margin: 0 auto; padding: 18px 22px 60px; }
+main:has(.split) { max-width: none; }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 45%); gap: 16px; align-items: start; }
+.split-list { min-width: 0; }
+.pane { position: sticky; top: 10px; max-height: calc(100vh - 20px); overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; }
+.pane h1 { font-size: 17px; overflow-wrap: anywhere; }
+.pane-open { float: right; margin: 0 0 0 12px; font-size: 13px; }
+.pane .card { padding: 8px 10px; margin-bottom: 10px; }
+.pane pre.file { max-height: none; }
+tr[data-preview] { cursor: pointer; }
+tr[data-preview]:hover { background: var(--bg); }
+tr.selected, tr.selected:hover { background: var(--add); }
+@media (max-width: 1000px) {
+  .split { grid-template-columns: minmax(0, 1fr); }
+  .pane { display: none; }
+  tr[data-preview] { cursor: auto; }
+}
+@media (min-width: 1001px) and (max-width: 1500px) {
+  .wide-only { display: none; }
+  .split { grid-template-columns: minmax(0, 1fr) minmax(0, 36%); }
+  .split-list th, .split-list td { padding-left: 7px; padding-right: 7px; }
+}
 h1 { font-size: 22px; margin: 4px 0 12px; }
 h2 { font-size: 15px; margin: 24px 0 8px; }
 .muted { color: var(--muted); }

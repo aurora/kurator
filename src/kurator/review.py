@@ -51,7 +51,7 @@ class BadRequest(Exception):
 def family_rows(conn: sqlite3.Connection, usage: Counter) -> list[dict]:
     rows = conn.execute(
         """SELECT f.id, f.name, f.lineage, f.language, COUNT(*) AS versions,
-                  MAX(m.seq) AS last_seq, m.hash AS rep,
+                  (SELECT n.hash FROM family_member n WHERE n.family_id=f.id ORDER BY n.seq DESC LIMIT 1) AS rep,
                   MIN(CASE WHEN m.date_ok THEN m.best_date END) AS first_date,
                   MAX(CASE WHEN m.date_ok THEN m.best_date END) AS last_date,
                   SUM(d.hash IS NOT NULL) AS decided,
@@ -137,6 +137,15 @@ def _span(first: str | None, last: str | None) -> str:
     return date_text(first) if date_text(first) == date_text(last) else f"{date_text(first)} – {date_text(last)}"
 
 
+def _split(listing: str) -> str:
+    """Puts a list next to the preview pane. Without script or room, the list stays usable alone."""
+    return (
+        f'<div class="split"><div class="split-list">{listing}</div>'
+        '<aside class="pane" id="preview-pane" aria-live="polite">'
+        '<p class="muted">Select a row to preview it. Keys: j and k move through the list.</p></aside></div>'
+    )
+
+
 def family_url(digest: str) -> str:
     return f"/family?h={digest}"
 
@@ -216,15 +225,15 @@ class App:
             buttons = "".join(_decide_form(row["rep"], v, back) + " " for v in AUTHORSHIP_VALUES)
             lineage = f' <span class="muted">lineage {row["lineage"]}</span>' if row["lineage"] > 1 else ""
             lines.append(
-                f'<tr><td><a href="{family_url(row["rep"])}">{e(row["name"])}</a>{lineage}</td>'
-                f'<td>{e(row["language"] or "–")}</td><td>{state_chip(row["state"])}</td>'
+                f'<tr data-preview="{row["rep"]}"><td><a href="{family_url(row["rep"])}">{e(row["name"])}</a>{lineage}</td>'
+                f'<td class="wide-only">{e(row["language"] or "–")}</td><td>{state_chip(row["state"])}</td>'
                 f'<td class="num">{row["versions"]}</td><td class="num">{row["users"] or "–"}</td>'
-                f'<td class="mono">{_span(row["first_date"], row["last_date"])}</td>'
+                f'<td class="mono wide-only">{_span(row["first_date"], row["last_date"])}</td>'
                 f'<td class="acts">{buttons}</td></tr>'
             )
-        body.append(
-            '<div class="tablewrap"><table><thead><tr><th>Name</th><th>Language</th><th>State</th>'
-            '<th class="num">Versions</th><th class="num">Uses</th><th>Period</th><th>Classify whole lineage</th>'
+        table = (
+            '<div class="tablewrap"><table><thead><tr><th>Name</th><th class="wide-only">Language</th><th>State</th>'
+            '<th class="num">Versions</th><th class="num">Uses</th><th class="wide-only">Period</th><th>Classify whole lineage</th>'
             f'</tr></thead><tbody>{"".join(lines) or "<tr><td colspan=7 class=muted>Nothing here.</td></tr>"}</tbody></table></div>'
         )
         pages = []
@@ -232,8 +241,8 @@ class App:
             pages.append(f'<a href="/?{urlencode({"tab": tab, "q": query.get("q", ""), "page": page - 1})}">Previous</a>')
         if page * PAGE_SIZE < total:
             pages.append(f'<a href="/?{urlencode({"tab": tab, "q": query.get("q", ""), "page": page + 1})}">Next</a>')
-        if pages:
-            body.append(f'<p>{" · ".join(pages)}</p>')
+        pager = f'<p>{" · ".join(pages)}</p>' if pages else ""
+        body.append(_split(table + pager))
         return self.layout("Review", "".join(body))
 
     def _flash(self, conn, query) -> str:
@@ -289,9 +298,11 @@ class App:
             f'<input type="text" name="note" placeholder="Note, e.g. co-author" value="{e(note or "")}">{undo}'
             f'<span>{next_link}</span></form></div>'
         )
-        body.append(self._versions_table(members, family_url(rep)))
-        body.append(f'<div class="grid2">{self._evidence(conn, members)}{self._dependencies(conn, family, members)}</div>')
-        body.append(self._other_lineages(conn, family, rep))
+        body.append(_split(
+            self._versions_table(members, family_url(rep))
+            + f'<div class="grid2">{self._evidence(conn, members)}{self._dependencies(conn, family, members)}</div>'
+            + self._other_lineages(conn, family, rep)
+        ))
         return self.layout(title, "".join(body))
 
     def _versions_table(self, members, back) -> str:
@@ -327,8 +338,9 @@ class App:
                     f'<form class="inline" method="post" action="/split"><input type="hidden" name="h" value="{digest}">'
                     f'<button title="This version does not belong to this lineage">Split off</button></form>'
                 )
+            newest = " data-default" if index == len(members) - 1 else ""
             lines.append(
-                f'<tr><td class="num">{member["seq"]}</td><td class="mono">{date_cell}</td>'
+                f'<tr data-preview="{digest}"{newest}><td class="num">{member["seq"]}</td><td class="mono">{date_cell}</td>'
                 f'<td class="num">{member["size"]}{delta}</td><td>{verdict}</td><td class="num">{member["locations"]}</td>'
                 f'<td class="acts">{diff}<a href="/blob?h={digest}">View</a>'
                 f'<details class="edit"><summary>Edit this version</summary><div class="stack">'
@@ -402,8 +414,8 @@ class App:
             f'<th class="num">Versions</th><th>Actions</th></tr></thead><tbody>{lines}</tbody></table></div>'
         )
 
-    def page_blob(self, conn, query) -> str:
-        digest = self._hash(query)
+    def _file_view(self, conn, digest: str, open_paths_up_to: int) -> tuple[str, str, str]:
+        """Shared parts of the file page and the preview pane: name, heading details and content."""
         blob = conn.execute("SELECT * FROM blob WHERE hash=?", (digest,)).fetchone()
         if blob is None:
             raise BadRequest("Unknown content.")
@@ -412,9 +424,7 @@ class App:
         ).fetchall()
         names = [l["logical_path"].rsplit("/", 1)[-1] for l in locations] or [digest[:12]]
         name = names[0]
-        family = _family_of(conn, digest)
         data = self.read_blob(digest)
-        crumbs = f'<a href="{family_url(digest)}">Lineage {e(family["name"])}</a> · ' if family else ""
         damage = next((l["damage"] for l in locations if l["damage"]), None)
         warn = f'<div class="flash">Damaged file ({e(damage)}): the content is incomplete or partly wrong.</div>' if damage else ""
         sensitive = any(self.is_sensitive(l["logical_path"]) for l in locations)
@@ -428,13 +438,28 @@ class App:
         if marks:
             items = "".join(f'<li class="{m["owner"]}">{e(m["text"])}</li>' for m in marks)
             mark_html = f'<h2>Evidence</h2><div class="card"><ul class="marks">{items}</ul></div>'
-        body = (
-            f'{warn}<p>{crumbs}<span class="mono muted">{digest[:16]}</span></p><h1>{e(name)}{flag}</h1>'
+        heading = (
+            f'{warn}<h1>{e(name)}{flag}</h1>'
             f'<p class="muted">{blob["size"]} Bytes · {e(blob["kind"] or "–")} · {e(blob["description"] or "")}</p>'
-            f'<div class="card"><details{" open" if len(locations) <= 6 else ""}><summary>{len(locations)} locations</summary>'
+        )
+        details = (
+            f'<div class="card"><details{" open" if len(locations) <= open_paths_up_to else ""}><summary>{len(locations)} locations</summary>'
             f'<ul class="paths">{paths}{more}</ul></details></div>{mark_html}<h2>Content</h2>{self._preview(digest, names, data, blob["kind"])}'
         )
-        return self.layout(name, body)
+        return name, heading, details
+
+    def page_blob(self, conn, query) -> str:
+        digest = self._hash(query)
+        name, heading, details = self._file_view(conn, digest, open_paths_up_to=6)
+        family = _family_of(conn, digest)
+        crumbs = f'<a href="{family_url(digest)}">Lineage {e(family["name"])}</a> · ' if family else ""
+        return self.layout(name, f'<p>{crumbs}<span class="mono muted">{digest[:16]}</span></p>{heading}{details}')
+
+    def page_preview(self, conn, query) -> str:
+        """HTML fragment for the preview pane. All archive content in it is escaped."""
+        digest = self._hash(query)
+        _, heading, details = self._file_view(conn, digest, open_paths_up_to=3)
+        return f'<p class="pane-open"><a href="/blob?h={digest}">Open full page</a></p>{heading}{details}'
 
     def _preview(self, digest: str, names: list[str], data: bytes, kind: str | None) -> str:
         if is_previewable_image(data):
@@ -502,7 +527,7 @@ class App:
             params,
         ).fetchall()
         lines = "".join(
-            f'<tr><td class="mono"><a href="/blob?h={r["hash"]}">{e(r["path"])}</a></td><td>{e(r["kind"] or "–")}</td>'
+            f'<tr data-preview="{r["hash"]}"><td class="mono"><a href="/blob?h={r["hash"]}">{e(r["path"])}</a></td><td>{e(r["kind"] or "–")}</td>'
             f'<td class="num">{r["size"]}</td><td class="num">{r["n"]}</td></tr>'
             for r in rows
         )
@@ -511,7 +536,7 @@ class App:
             '<div class="tablewrap"><table><thead><tr><th>Location</th><th>Kind</th><th class="num">Bytes</th>'
             f'<th class="num">Locations</th></tr></thead><tbody>{lines or "<tr><td colspan=4 class=muted>No matches.</td></tr>"}</tbody></table></div>'
         )
-        return self.layout("Files", form + limit + table)
+        return self.layout("Files", form + limit + _split(table))
 
     def page_damaged(self, conn, query) -> str:
         rows = conn.execute(
@@ -520,18 +545,18 @@ class App:
                LEFT JOIN archive_member m ON m.container=d.container AND m.path=d.path ORDER BY archive, d.path"""
         ).fetchall()
         lines = "".join(
-            f'<tr><td class="mono">{e(r["archive"] or "–")}</td><td class="mono">'
+            f'<tr{chr(32) + "data-preview=" + chr(34) + r["member"] + chr(34) if r["member"] else ""}><td class="mono">{e(r["archive"] or "–")}</td><td class="mono">'
             + (f'<a href="/blob?h={r["member"]}">{e(r["path"])}</a>' if r["member"] else e(r["path"]))
             + f'</td><td>{e(r["damage"])}</td><td class="num">{r["expected_size"] if r["expected_size"] is not None else "–"}</td>'
             f'<td class="num">{r["recovered_size"]}</td></tr>'
             for r in rows
         )
-        body = (
-            '<h1>Damaged files</h1><p class="muted">These do not count as versions. The bytes shown exist but are not necessarily correct.</p>'
+        table = (
             '<div class="tablewrap"><table><thead><tr><th>Archive</th><th>File</th><th>Damage</th><th class="num">Expected</th>'
             f'<th class="num">Present</th></tr></thead><tbody>{lines or "<tr><td colspan=5 class=muted>None.</td></tr>"}</tbody></table></div>'
         )
-        return self.layout("Damaged", body)
+        intro = '<h1>Damaged files</h1><p class="muted">These do not count as versions. The bytes shown exist but are not necessarily correct.</p>'
+        return self.layout("Damaged", intro + _split(table))
 
     def layout(self, title: str, body: str) -> str:
         return (
@@ -611,7 +636,7 @@ def _with_done(back: str, digest: str) -> str:
 
 def make_handler(app: App, port_holder: list[int]):
     pages = {
-        "/": app.page_queue, "/family": app.page_family, "/blob": app.page_blob, "/diff": app.page_diff,
+        "/": app.page_queue, "/family": app.page_family, "/blob": app.page_blob, "/preview": app.page_preview, "/diff": app.page_diff,
         "/browse": app.page_browse, "/damaged": app.page_damaged,
     }
     actions = {
@@ -648,7 +673,7 @@ def make_handler(app: App, port_holder: list[int]):
             self.send_header("Cache-Control", "no-store")
             self.send_header(
                 "Content-Security-Policy",
-                "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; form-action 'self'; "
+                "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; "
                 "base-uri 'none'; frame-ancestors 'none'",
             )
             for key, value in (extra or {}).items():

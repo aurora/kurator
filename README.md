@@ -69,6 +69,8 @@ bin/kurator review
 | `decisions export FILE` | Backs up your decisions. They are keyed by content hash. |
 | `decisions import FILE` | Restores them, also into a rebuilt catalog. |
 
+Lists show a preview next to them on wide screens. Click a row or use `j` and `k` to move.
+
 Review shortcuts: `o` own, `s` shared, `t` third-party, `n` next open lineage.
 
 **Privacy:** `workspace/` contains all unpacked content, including private files, and must not be

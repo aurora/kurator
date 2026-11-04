@@ -204,6 +204,40 @@ class ReviewCase(unittest.TestCase):
         self.assertIn('<pre class="ansi">', page)
         self.assertIn("<h1>A-SCREEN.BIN", page)
 
+    def test_lists_offer_a_preview_pane(self):
+        digest = self.hash_of("A/LIB.PAS")
+        for path in ("/?tab=all", "/browse?q=LIB", f"/family?h={digest}"):
+            page = self.get(path)
+            self.assertIn('id="preview-pane"', page, path)
+            self.assertIn("data-preview=", page, path)
+
+    def test_preview_fragment_shows_file_without_page_shell(self):
+        digest = self.hash_of("C/XSS.PAS")
+        fragment = self.get(f"/preview?h={digest}")
+        self.assertNotIn("<html", fragment)
+        self.assertIn("XSS.PAS", fragment)
+        self.assertIn(f"/blob?h={digest}", fragment)
+        self.assertNotIn("<script>alert", fragment)
+        self.assertIn("&lt;script&gt;alert(1)", fragment)
+
+    def test_preview_fragment_rejects_bad_hash(self):
+        self.assertEqual(self.request("GET", "/preview?h=nonsense")[0].status, 400)
+
+    def test_queue_previews_the_newest_version(self):
+        conn = connect(self.ws)
+        try:
+            newest = conn.execute(
+                """SELECT m.hash FROM family f JOIN family_member m ON m.family_id=f.id
+                   WHERE f.name='LIB' ORDER BY m.seq DESC LIMIT 1"""
+            ).fetchone()["hash"]
+        finally:
+            conn.close()
+        self.assertIn(f'data-preview="{newest}"', self.get("/?tab=all&q=LIB"))
+
+    def test_csp_allows_only_same_origin_fetch(self):
+        response, _ = self.request("GET", "/")
+        self.assertIn("connect-src 'self'", response.getheader("Content-Security-Policy"))
+
     def test_raw_never_serves_html(self):
         digest = self.hash_of("C/PAGE.HTM")
         response, data = self.request("GET", f"/raw?h={digest}")
