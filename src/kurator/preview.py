@@ -4,6 +4,7 @@ import html
 import re
 import struct
 import zlib
+from collections import Counter
 
 MAX_TEXT_BYTES = 1_000_000
 MAX_PIXELS = 4_000_000
@@ -16,6 +17,8 @@ _EGA_PALETTE = bytes.fromhex(
 )
 _ANSI_TO_VGA = (0, 4, 2, 6, 1, 5, 3, 7)
 _SCREEN_ROW_BYTES = _ANSI_COLS * 2
+_SCREEN_MIN_PRINTABLE = 0.8
+_SCREEN_MIN_DOMINANT_ATTRIBUTE = 0.3
 # Python's CP437 maps the low codes to control characters, but DOS screens show these glyphs.
 _CP437_SCREEN = dict(enumerate(" ☺☻♥♦♣♠•◘○◙♂♀♪♫☼►◄↕‼¶§▬↨↑↓→←∟↔▲▼"))
 _CP437_SCREEN[0x7F] = "⌂"
@@ -126,7 +129,20 @@ def ansi_mode(data: bytes, name: str) -> str | None:
         if has_codes or looks_like_text(data):
             return "ansi"
         return "textmode" if data and len(data) % _SCREEN_ROW_BYTES == 0 and any(data) else None
+    if name.upper().endswith(".BIN") and not looks_like_text(data) and _looks_like_screen(data):
+        return "textmode"
     return "ansi" if looks_like_text(data) and b"\x1b[" in data[:4096] else None
+
+
+def _looks_like_screen(data: bytes) -> bool:
+    """.BIN says little about a file, so its content must show the pattern of screen memory:
+    whole rows, mostly printable characters, and a few attributes dominating."""
+    if not data or len(data) % _SCREEN_ROW_BYTES or len(data) > MAX_TEXT_BYTES:
+        return False
+    characters, attributes = data[0::2], data[1::2]
+    printable = sum(1 for code in characters if code >= 32) / len(characters)
+    dominant = max(Counter(attributes).values()) / len(attributes)
+    return printable >= _SCREEN_MIN_PRINTABLE and dominant >= _SCREEN_MIN_DOMINANT_ATTRIBUTE
 
 
 def _cells_to_html(cells: dict[tuple[int, int], tuple[str, int, int]]) -> str:

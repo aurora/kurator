@@ -377,6 +377,18 @@ class PreviewFormats(unittest.TestCase):
         self.assertIn("&lt;&amp;", out)
         self.assertNotIn("<&", out)
 
+    def test_bin_with_screen_pattern_is_recognised(self):
+        data = (bytes(c for ch in b"Hello World " for c in (ch, 0x1f)) * 167)[:4000]
+        self.assertEqual(ansi_mode(data, "LOGO.BIN"), "textmode")
+
+    def test_bin_with_other_content_is_not_a_screen(self):
+        noise = bytes((i * 197 + (i >> 3)) % 256 for i in range(4000))
+        self.assertIsNone(ansi_mode(noise, "ROM.BIN"), "no dominant attribute")
+        self.assertIsNone(ansi_mode(bytes(4000), "EMPTY.BIN"), "only zeros")
+        self.assertIsNone(ansi_mode(bytes([1, 0x07]) * 2000, "LOW.BIN"), "characters not printable")
+        self.assertIsNone(ansi_mode(b"A\x07" * 1999, "SHORT.BIN"), "not whole rows")
+        self.assertIsNone(ansi_mode(b"A\x07" * 2000, "OTHER.DAT"), "name gives no hint")
+
     def test_ansi_mode_ignores_other_files(self):
         self.assertIsNone(ansi_mode(b"MZ\0\0" + bytes(4000), "PROGRAM.EXE"))
         self.assertIsNone(ansi_mode(b"plain text", "NOTES.TXT"))

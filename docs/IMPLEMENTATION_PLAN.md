@@ -62,6 +62,8 @@ Generate repositories from the catalog, so they can be rebuilt at any time (ADR-
 Optional and only for what rules cannot settle (ADR-0009).
 
 - [ ] Enforce the sensitive-path gate in code before any request is possible, with tests.
+- [ ] Detect personal data inside files, too. The gate only sees paths, but contact screens and signatures
+  in ordinary folders can hold postal addresses, phone numbers and e-mail addresses.
 - [ ] Show the user what would be sent, and the expected cost, before a run.
 - [ ] Use cases: unclear authorship, project descriptions, ambiguous categories.
 - [ ] Results are proposals only, never decisions.
