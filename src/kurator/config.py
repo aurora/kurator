@@ -1,0 +1,36 @@
+"""Archivspezifische Einstellungen aus kurator.toml."""
+
+import re
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+
+@dataclass
+class Config:
+    names: list[str] = field(default_factory=list)
+    groups: list[str] = field(default_factory=list)
+    sensitive_patterns: list[str] = field(default_factory=list)
+    max_depth: int = 10
+    max_archive_bytes: int = 4_000_000_000
+    tool_timeout_seconds: int = 300
+
+    def sensitive_regexes(self) -> list[re.Pattern]:
+        return [re.compile(p, re.I) for p in self.sensitive_patterns]
+
+
+def load_config(path: Path | None) -> Config:
+    if path is None or not path.exists():
+        return Config()
+    data = tomllib.loads(path.read_text(encoding="utf-8"))
+    identity = data.get("identity", {})
+    limits = data.get("limits", {})
+    defaults = Config()
+    return Config(
+        names=identity.get("names", []),
+        groups=identity.get("groups", []),
+        sensitive_patterns=data.get("sensitive", {}).get("path_patterns", []),
+        max_depth=limits.get("max_depth", defaults.max_depth),
+        max_archive_bytes=limits.get("max_archive_bytes", defaults.max_archive_bytes),
+        tool_timeout_seconds=limits.get("tool_timeout_seconds", defaults.tool_timeout_seconds),
+    )
