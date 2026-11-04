@@ -1,0 +1,19 @@
+[project]
+name = "kurator"
+version = "0.1.0"
+description = "Erfasst und kuratiert unsortierte Datei- und Softwarearchive"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+kurator = "kurator.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+kurator = ["static/*"]

@@ -1,0 +1,9 @@
+#!/bin/sh
+# Startet kurator in der Distrobox "kurator", in der die Entpacker installiert sind.
+# -I hält Python davon ab, Module aus dem aktuellen Verzeichnis zu laden.
+here="$(cd "$(dirname "$0")/.." && pwd)"
+launch='import sys; sys.path.insert(0, sys.argv.pop(1)); from kurator.cli import main; sys.exit(main())'
+if [ -n "$CONTAINER_ID" ] || [ -f /run/.containerenv ]; then
+  exec python3 -I -c "$launch" "$here/src" "$@"
+fi
+exec distrobox enter kurator -- python3 -I -c "$launch" "$here/src" "$@"

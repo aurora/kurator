@@ -1,0 +1,12 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "kurator-review",
+      "runtimeExecutable": "bin/kurator",
+      "runtimeArgs": ["review", "--port", "8737"],
+      "port": 8737,
+      "url": "http://127.0.0.1:8737"
+    }
+  ]
+}
