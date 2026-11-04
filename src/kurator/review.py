@@ -430,15 +430,16 @@ class App:
             f'{warn}<p>{crumbs}<span class="mono muted">{digest[:16]}</span></p><h1>{e(name)}{flag}</h1>'
             f'<p class="muted">{blob["size"]} Bytes · {e(blob["kind"] or "–")} · {e(blob["description"] or "")}</p>'
             f'<div class="card"><details{" open" if len(locations) <= 6 else ""}><summary>{len(locations)} locations</summary>'
-            f'<ul class="paths">{paths}{more}</ul></details></div>{mark_html}<h2>Content</h2>{self._preview(digest, name, data)}'
+            f'<ul class="paths">{paths}{more}</ul></details></div>{mark_html}<h2>Content</h2>{self._preview(digest, name, data, blob["kind"])}'
         )
         return self.layout(name, body)
 
-    def _preview(self, digest: str, name: str, data: bytes) -> str:
+    def _preview(self, digest: str, name: str, data: bytes, kind: str | None) -> str:
         if is_previewable_image(data):
             return f'<img class="preview" src="/raw?h={digest}" alt="Preview of {e(name)}">'
         if looks_like_text(data):
-            if is_ansi(data, name):
+            # Source code can contain escape codes as data, and must stay readable as code.
+            if kind != "source" and is_ansi(data, name):
                 return f'<pre class="ansi">{render_ansi(data)}</pre>'
             cut = '<p class="muted">Truncated to 1 MB.</p>' if len(data) > 1_000_000 else ""
             return f'{cut}<pre class="file">{e(decode_text(data))}</pre>'

@@ -46,6 +46,9 @@ class ReviewCase(unittest.TestCase):
         )
         (src / "C" / "<b>EVIL<b>.TXT").write_text("<script>alert(3)</script>")
         (src / "C" / "PAGE.HTM").write_text("<html><script>alert(4)</script></html>")
+        (src / "C" / "CODES.PAS").write_bytes(b"PROGRAM CODES;\r\nCONST Red='\x1b[31m';\r\nBEGIN\r\nEND.\r\n")
+        (src / "C" / "ART.ANS").write_bytes(b"\x1b[31mred art\x1b[0m\r\n")
+        (src / "C" / "NOTE.TXT").write_bytes(b"\x1b[31mcolored note\x1b[0m\r\n")
         self.ws = self.tmp / "ws"
         conn = connect(self.ws)
         scan_source(conn, self.ws, "t", src, log=QUIET)
@@ -176,6 +179,16 @@ class ReviewCase(unittest.TestCase):
             self.assertNotIn("<b>EVIL", page)
         page = self.get(f"/blob?h={digest}")
         self.assertIn("&lt;script&gt;alert(1)", page)
+
+    def test_source_with_escape_codes_is_shown_as_text(self):
+        page = self.get(f"/blob?h={self.hash_of('C/CODES.PAS')}")
+        self.assertIn('<pre class="file">', page)
+        self.assertNotIn('<pre class="ansi">', page)
+        self.assertIn("PROGRAM CODES;", page)
+
+    def test_ansi_art_and_colored_text_stay_ansi(self):
+        for name in ("C/ART.ANS", "C/NOTE.TXT"):
+            self.assertIn('<pre class="ansi">', self.get(f"/blob?h={self.hash_of(name)}"), name)
 
     def test_raw_never_serves_html(self):
         digest = self.hash_of("C/PAGE.HTM")
