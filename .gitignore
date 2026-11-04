@@ -1,0 +1,10 @@
+# Holds unpacked archive content, including private files
+workspace/
+# Describes one person's archive: names and private paths
+kurator.toml
+# Human decisions can contain private notes
+entscheidungen.json
+decisions.json
+__pycache__/
+*.pyc
+*.egg-info/

@@ -1,0 +1,18 @@
+# Copy to kurator.toml and adapt. kurator.toml is ignored by git because it
+# describes one person's archive. The tool itself knows none of these values.
+
+[identity]
+# Names and handles of the archive owner. A match marks a file as "own".
+names = ["Jane Doe", "jdoe"]
+# Groups the owner was part of. A match marks a file as "group".
+groups = ["Example Crew"]
+
+[sensitive]
+# Case-insensitive regular expressions over locations. Matching content is
+# flagged, must never reach an AI service and must never be published.
+path_patterns = ["/LETTERS/", "/PRIVATE/", "\\.KEY$"]
+
+[limits]
+max_depth = 10
+max_archive_bytes = 4_000_000_000
+tool_timeout_seconds = 300
