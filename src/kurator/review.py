@@ -21,7 +21,8 @@ from .config import Config
 from .db import connect
 from .decisions import AUTHORSHIP_VALUES, clear_decision, decide, set_version_date
 from .preview import (
-    decode_text, hex_dump, image_type, is_ansi, is_previewable_image, is_pcx, looks_like_text, pcx_to_png, render_ansi,
+    ansi_mode, decode_text, hex_dump, image_type, is_previewable_image, is_pcx, looks_like_text, pcx_to_png,
+    render_ansi, render_textmode,
 )
 from .scan import blob_path
 
@@ -409,7 +410,8 @@ class App:
         locations = conn.execute(
             "SELECT source, logical_path, mtime, damage FROM location WHERE hash=? ORDER BY logical_path", (digest,)
         ).fetchall()
-        name = locations[0]["logical_path"].rsplit("/", 1)[-1] if locations else digest[:12]
+        names = [l["logical_path"].rsplit("/", 1)[-1] for l in locations] or [digest[:12]]
+        name = names[0]
         family = _family_of(conn, digest)
         data = self.read_blob(digest)
         crumbs = f'<a href="{family_url(digest)}">Lineage {e(family["name"])}</a> · ' if family else ""
@@ -430,17 +432,22 @@ class App:
             f'{warn}<p>{crumbs}<span class="mono muted">{digest[:16]}</span></p><h1>{e(name)}{flag}</h1>'
             f'<p class="muted">{blob["size"]} Bytes · {e(blob["kind"] or "–")} · {e(blob["description"] or "")}</p>'
             f'<div class="card"><details{" open" if len(locations) <= 6 else ""}><summary>{len(locations)} locations</summary>'
-            f'<ul class="paths">{paths}{more}</ul></details></div>{mark_html}<h2>Content</h2>{self._preview(digest, name, data, blob["kind"])}'
+            f'<ul class="paths">{paths}{more}</ul></details></div>{mark_html}<h2>Content</h2>{self._preview(digest, names, data, blob["kind"])}'
         )
         return self.layout(name, body)
 
-    def _preview(self, digest: str, name: str, data: bytes, kind: str | None) -> str:
+    def _preview(self, digest: str, names: list[str], data: bytes, kind: str | None) -> str:
         if is_previewable_image(data):
-            return f'<img class="preview" src="/raw?h={digest}" alt="Preview of {e(name)}">'
+            return f'<img class="preview" src="/raw?h={digest}" alt="Preview of {e(names[0])}">'
+        # Source code can contain escape codes as data, and must stay readable as code.
+        # One content can have several names, and any of them can reveal the format.
+        modes = [ansi_mode(data, name) for name in dict.fromkeys(names)] if kind != "source" else []
+        mode = next(filter(None, modes), None)
+        if mode == "ansi":
+            return f'<pre class="ansi">{render_ansi(data)}</pre>'
+        if mode == "textmode":
+            return f'<pre class="ansi">{render_textmode(data)}</pre>'
         if looks_like_text(data):
-            # Source code can contain escape codes as data, and must stay readable as code.
-            if kind != "source" and is_ansi(data, name):
-                return f'<pre class="ansi">{render_ansi(data)}</pre>'
             cut = '<p class="muted">Truncated to 1 MB.</p>' if len(data) > 1_000_000 else ""
             return f'{cut}<pre class="file">{e(decode_text(data))}</pre>'
         return f'<p class="muted">No preview for this format. Start of the file:</p><pre class="file">{e(hex_dump(data))}</pre>'

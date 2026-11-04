@@ -12,7 +12,7 @@ from kurator.classify import classify
 from kurator.config import Config
 from kurator.db import connect
 from kurator.decisions import export_decisions, import_decisions
-from kurator.preview import pcx_to_png, render_ansi
+from kurator.preview import ansi_mode, pcx_to_png, render_ansi, render_textmode
 from kurator.review import create_server
 from kurator.salvage import process_all
 from kurator.scan import scan_source
@@ -48,6 +48,10 @@ class ReviewCase(unittest.TestCase):
         (src / "C" / "PAGE.HTM").write_text("<html><script>alert(4)</script></html>")
         (src / "C" / "CODES.PAS").write_bytes(b"PROGRAM CODES;\r\nCONST Red='\x1b[31m';\r\nBEGIN\r\nEND.\r\n")
         (src / "C" / "ART.ANS").write_bytes(b"\x1b[31mred art\x1b[0m\r\n")
+        (src / "C" / "SAUCE.ANS").write_bytes(b"\x1b[31mred art\x1b[0m\x1aSAUCE00" + bytes(121))
+        screen = (b"A\x4f" + bytes([0xdb, 0x07])) * 1000
+        (src / "C" / "A-SCREEN.BIN").write_bytes(screen)
+        (src / "C" / "Z-SCREEN.ANS").write_bytes(screen)
         (src / "C" / "NOTE.TXT").write_bytes(b"\x1b[31mcolored note\x1b[0m\r\n")
         self.ws = self.tmp / "ws"
         conn = connect(self.ws)
@@ -190,6 +194,16 @@ class ReviewCase(unittest.TestCase):
         for name in ("C/ART.ANS", "C/NOTE.TXT"):
             self.assertIn('<pre class="ansi">', self.get(f"/blob?h={self.hash_of(name)}"), name)
 
+    def test_ansi_with_sauce_record_shows_as_art_in_the_ui(self):
+        page = self.get(f"/blob?h={self.hash_of('C/SAUCE.ANS')}")
+        self.assertIn('<pre class="ansi">', page)
+        self.assertNotIn("No preview", page)
+
+    def test_any_location_name_can_reveal_the_format(self):
+        page = self.get(f"/blob?h={self.hash_of('C/A-SCREEN.BIN')}")
+        self.assertIn('<pre class="ansi">', page)
+        self.assertIn("<h1>A-SCREEN.BIN", page)
+
     def test_raw_never_serves_html(self):
         digest = self.hash_of("C/PAGE.HTM")
         response, data = self.request("GET", f"/raw?h={digest}")
@@ -297,6 +311,43 @@ class PreviewFormats(unittest.TestCase):
         self.assertIn("&lt;x&gt;", out)
         self.assertNotIn("<x>", out)
         self.assertIn("y", out)
+
+    def test_ansi_with_sauce_record_is_recognised(self):
+        data = b"\x1b[31mart\x1b[0m\x1a" + b"SAUCE00" + b"\0" * 121
+        self.assertEqual(ansi_mode(data, "ART.ANS"), "ansi")
+        self.assertIn(">art<", render_ansi(data).replace("</span>", "<"))
+
+    def test_nul_in_ansi_body_is_shown_as_blank(self):
+        data = b"\x1b[31ma\0b\x1b[0m"
+        self.assertEqual(ansi_mode(data, "ART.ANS"), "ansi")
+        self.assertIn("a b", render_ansi(data))
+
+    def test_low_cp437_codes_show_their_glyphs(self):
+        self.assertIn("♥", render_ansi(b"\x1b[31m\x03\x1b[0m"))
+
+    def test_raw_screen_memory_is_recognised_and_rendered(self):
+        data = (b"A\x4f" + bytes([0xdb, 0x07])) * 1000
+        self.assertEqual(ansi_mode(data, "SCR1.ANS"), "textmode")
+        out = render_textmode(data)
+        self.assertEqual(len(out.split("\n")), 25)
+        self.assertIn("f15 b4", out)
+        self.assertIn("█", out)
+
+    def test_raw_screen_memory_keeps_grid_with_control_codes(self):
+        data = bytes([10, 0x07, 13, 0x07, 9, 0x07, 27, 0x07]) * 20 * 25  # 4 cells * 20 = 80 columns
+        self.assertEqual(len(render_textmode(data).split("\n")), 25)
+
+    def test_raw_screen_memory_escapes_markup(self):
+        data = (b"<\x07" + b"&\x07") * 80
+        out = render_textmode(data)
+        self.assertIn("&lt;&amp;", out)
+        self.assertNotIn("<&", out)
+
+    def test_ansi_mode_ignores_other_files(self):
+        self.assertIsNone(ansi_mode(b"MZ\0\0" + bytes(4000), "PROGRAM.EXE"))
+        self.assertIsNone(ansi_mode(b"plain text", "NOTES.TXT"))
+        self.assertEqual(ansi_mode(b"\x1b[31mcolored", "NOTES.TXT"), "ansi")
+        self.assertIsNone(ansi_mode(bytes(1000), "BROKEN.ANS"), "wrong size and no codes")
 
     def test_ansi_huge_cursor_jump_is_bounded(self):
         out = render_ansi(b"\x1b[99999999;99999999Hx" + b"\x1b[99999999By")

@@ -15,6 +15,12 @@ _EGA_PALETTE = bytes.fromhex(
     "555555 5555ff 55ff55 55ffff ff5555 ff55ff ffff55 ffffff".replace(" ", "")
 )
 _ANSI_TO_VGA = (0, 4, 2, 6, 1, 5, 3, 7)
+_SCREEN_ROW_BYTES = _ANSI_COLS * 2
+# Python's CP437 maps the low codes to control characters, but DOS screens show these glyphs.
+_CP437_SCREEN = dict(enumerate(" ☺☻♥♦♣♠•◘○◙♂♀♪♫☼►◄↕‼¶§▬↨↑↓→←∟↔▲▼"))
+_CP437_SCREEN[0x7F] = "⌂"
+# In an ANSI stream, tab, line breaks and escape keep their control meaning.
+_CP437_GLYPHS = {code: glyph for code, glyph in _CP437_SCREEN.items() if code not in (9, 10, 13, 27)}
 
 
 def image_type(data: bytes) -> str | None:
@@ -110,13 +116,60 @@ def pcx_to_png(data: bytes) -> bytes | None:
     return None
 
 
-def is_ansi(data: bytes, name: str) -> bool:
-    return name.upper().endswith(".ANS") or b"\x1b[" in data[:4096]
+def ansi_mode(data: bytes, name: str) -> str | None:
+    """Tells how to show text-mode art: "ansi", "textmode" (raw screen memory) or None.
+
+    NUL bytes do not rule out ANSI art: SAUCE metadata and many editors produce them.
+    """
+    has_codes = b"\x1b[" in data
+    if name.upper().endswith(".ANS"):
+        if has_codes or looks_like_text(data):
+            return "ansi"
+        return "textmode" if data and len(data) % _SCREEN_ROW_BYTES == 0 and any(data) else None
+    return "ansi" if looks_like_text(data) and b"\x1b[" in data[:4096] else None
+
+
+def _cells_to_html(cells: dict[tuple[int, int], tuple[str, int, int]]) -> str:
+    last_row = max((r for r, _ in cells), default=0)
+    columns_by_row: dict[int, int] = {}
+    for y, x in cells:
+        columns_by_row[y] = max(columns_by_row.get(y, 0), x + 1)
+    lines = []
+    for y in range(last_row + 1):
+        parts = []
+        current = None
+        for x in range(columns_by_row.get(y, 0)):
+            char, cell_fg, cell_bg = cells.get((y, x), (" ", 7, 0))
+            style = (cell_fg, cell_bg)
+            if style != current:
+                if current is not None:
+                    parts.append("</span>")
+                parts.append(f'<span class="f{cell_fg} b{cell_bg}">')
+                current = style
+            parts.append(html.escape(char))
+        if current is not None:
+            parts.append("</span>")
+        lines.append("".join(parts))
+    return "\n".join(lines)
+
+
+def render_textmode(data: bytes) -> str:
+    """Shows raw VGA screen memory: 80 columns of character and attribute byte pairs."""
+    cells = {}
+    size = min(len(data), MAX_TEXT_BYTES)
+    for offset in range(0, size - 1, 2):
+        row, column = divmod(offset // 2, _ANSI_COLS)
+        if row >= _ANSI_MAX_ROWS:
+            break
+        char = bytes([data[offset]]).decode("cp437").translate(_CP437_SCREEN)
+        attribute = data[offset + 1]
+        cells[(row, column)] = (char, attribute & 15, (attribute >> 4) & 7)
+    return _cells_to_html(cells)
 
 
 def render_ansi(data: bytes) -> str:
     """Plays back ANSI art on an 80-column grid and returns safe HTML."""
-    text = data[:MAX_TEXT_BYTES].split(b"\x1a", 1)[0].decode("cp437")
+    text = data[:MAX_TEXT_BYTES].split(b"\x1a", 1)[0].decode("cp437").translate(_CP437_GLYPHS)
     cells: dict[tuple[int, int], tuple[str, int, int]] = {}
     row = col = 0
     saved = (0, 0)
@@ -176,26 +229,7 @@ def render_ansi(data: bytes) -> str:
         elif command == "u":
             row, col = saved
 
-    last_row = max((r for r, _ in cells), default=0)
-    lines = []
-    for y in range(last_row + 1):
-        columns = [x for r, x in cells if r == y]
-        width = max(columns, default=-1) + 1
-        parts = []
-        current = None
-        for x in range(width):
-            char, cell_fg, cell_bg = cells.get((y, x), (" ", 7, 0))
-            style = (cell_fg, cell_bg)
-            if style != current:
-                if current is not None:
-                    parts.append("</span>")
-                parts.append(f'<span class="f{cell_fg} b{cell_bg}">')
-                current = style
-            parts.append(html.escape(char if char.isprintable() else " "))
-        if current is not None:
-            parts.append("</span>")
-        lines.append("".join(parts))
-    return "\n".join(lines)
+    return _cells_to_html(cells)
 
 
 def decode_text(data: bytes) -> str:
