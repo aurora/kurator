@@ -24,7 +24,8 @@ Reference run, a 544 MB DOS-era archive: 13,035 files, 25,822 locations includin
 - [ ] Record the existing work as small logical commits.
 - [ ] Choose a licence (open question 1).
 - [ ] Add CI that runs the tests where the unpack tools are available.
-- [ ] Translate CLI output, the report and code comments to English. Rename `bericht.md`.
+- [x] Translate code comments to English.
+- [ ] Translate CLI output and the report to English. Rename `bericht.md`.
 - [ ] Split `review.py`: server and security, pages, and queries. It mixes these today.
 - [ ] Move the hard-coded Turbo Pascal unit list out of `report.py`, behind language support.
 

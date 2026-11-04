@@ -1,4 +1,4 @@
-"""Leitet aus den erfassten Daten Fundorte, Dateiarten, Autorschaft und Versionsfamilien ab."""
+"""Derives locations, file kinds, authorship and version lineages from the catalogued data."""
 
 import json
 import re
@@ -43,7 +43,7 @@ _MARK = re.compile(
     re.I,
 )
 _HEADER_LINES = 30
-# Der Vorschlag ändert sich immer, der gültige Wert nur ohne menschliche Entscheidung.
+# The proposal always changes, the effective value only if no human has decided.
 _SET_LIKELY_OWN = (
     "proposal='likely_own', "
     "authorship=COALESCE((SELECT d.authorship FROM decision d WHERE d.hash=blob.hash), 'likely_own')"
@@ -68,7 +68,7 @@ def _date_ok(mtime: str | None) -> bool:
 
 
 def build_locations(conn: sqlite3.Connection) -> int:
-    """Erzeugt für jeden Inhalt alle Fundorte, z. B. VOL2/CODE.RAR!/BIB/MWORDS.PAS."""
+    """Creates all locations of each content, for example VOL2/CODE.RAR!/LIB/UTILS.PAS."""
     members = defaultdict(list)
     damages = {(r["container"], r["path"]): r["damage"] for r in conn.execute("SELECT * FROM damaged_member")}
     for row in conn.execute("SELECT container, path, hash, mtime FROM archive_member"):
@@ -95,7 +95,7 @@ def build_locations(conn: sqlite3.Connection) -> int:
 
 
 def _exclude_damaged(conn: sqlite3.Connection) -> int:
-    """Inhalte, die nur beschädigt vorliegen, sind keine Versionen und sagen nichts über Autoren aus."""
+    """Content that exists only in damaged form is no version and says nothing about authors."""
     only_damaged = "SELECT hash FROM location GROUP BY hash HAVING SUM(damage IS NULL)=0"
     conn.execute(f"DELETE FROM pascal_module WHERE hash IN ({only_damaged})")
     conn.execute(f"DELETE FROM mark WHERE hash IN ({only_damaged})")
@@ -235,7 +235,7 @@ def _analyze_blobs(conn: sqlite3.Connection, workspace: Path, config: Config, lo
 
 
 def _propagate_authorship(conn: sqlite3.Connection) -> int:
-    """Unmarkierter Code neben eigenem Code gilt als "likely_own" und bleibt zur Prüfung offen."""
+    """Unmarked code next to own code counts as "likely_own" and stays open for review."""
     own_dirs = set()
     for row in conn.execute(
         """SELECT DISTINCT l.source, l.logical_path FROM location l JOIN blob b ON b.hash=l.hash
@@ -254,14 +254,14 @@ def _propagate_authorship(conn: sqlite3.Connection) -> int:
 
 
 def _lines(workspace: Path, digest: str) -> frozenset[str]:
-    """Zeilen für den Inhaltsvergleich, ohne Grundgerüst, das fast jede Datei enthält."""
+    """Lines for comparing content, without the boilerplate that nearly every file contains."""
     text = blob_path(workspace, digest).read_bytes().decode("cp437")
     normalized = (" ".join(line.split()).upper() for line in text.splitlines())
     return frozenset(line for line in normalized if line and not _BOILERPLATE.fullmatch(line))
 
 
 def _lineages(workspace: Path, hashes: list[str]) -> list[list[str]]:
-    """Trennt gleichnamige Dateien in Linien: Ähnliche Inhalte gehören zusammen."""
+    """Separates files of the same name into lineages: similar content belongs together."""
     parent = {h: h for h in hashes}
 
     def find(item):
@@ -339,7 +339,7 @@ def _build_group(conn: sqlite3.Connection, workspace: Path, name: str, language:
 
 
 def rebuild_family_group(conn: sqlite3.Connection, workspace: Path, digest: str) -> None:
-    """Baut nach einer Korrektur nur die Linien mit demselben Namen neu auf."""
+    """After a correction, rebuilds only the lineages with the same name."""
     row = conn.execute(
         "SELECT f.name, f.language FROM family f JOIN family_member m ON m.family_id=f.id WHERE m.hash=?", (digest,)
     ).fetchone()
@@ -356,7 +356,7 @@ def rebuild_family_group(conn: sqlite3.Connection, workspace: Path, digest: str)
 
 
 def _spread_family_authorship(conn: sqlite3.Connection) -> int:
-    """(Wahrscheinlich) eigene Version in einer Linie: Unmarkierte Versionen gelten als "likely_own"."""
+    """If a lineage has an own or likely own version, its unmarked versions count as "likely_own"."""
     cursor = conn.execute(
         f"""UPDATE blob SET {_SET_LIKELY_OWN} WHERE proposal IS NULL AND hash IN (
              SELECT m.hash FROM family_member m WHERE m.family_id IN (

@@ -232,7 +232,7 @@ class Salvage(unittest.TestCase):
 
     def test_listed_but_lost_file_is_missing(self):
         data = bytearray(deflated_zip({"KEEP.TXT": b"y" * 500, "GONE.TXT": text_bytes("G", 500)}))
-        # Lokaler Kopf unbrauchbar, das Inhaltsverzeichnis kennt die Datei aber noch.
+        # The local header is unusable, but the central directory still knows the file.
         start = data.find(b"PK\x03\x04", 10)
         data[start:start + 60] = b"X" * 60
         (self.src / "A.ZIP").write_bytes(bytes(data))
@@ -282,7 +282,7 @@ class Salvage(unittest.TestCase):
 
 
 class Safety(unittest.TestCase):
-    """Archive dürfen nichts außerhalb ihres Zielverzeichnisses schreiben."""
+    """Archives must not write anything outside their target directory."""
 
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()

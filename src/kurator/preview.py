@@ -1,4 +1,4 @@
-"""Macht alte Dateiformate im Browser sichtbar. Alle Eingaben sind nicht vertrauenswürdig."""
+"""Makes legacy file formats visible in the browser. All input is untrusted."""
 
 import html
 import re
@@ -18,7 +18,7 @@ _ANSI_TO_VGA = (0, 4, 2, 6, 1, 5, 3, 7)
 
 
 def image_type(data: bytes) -> str | None:
-    """Nur Formate aus dieser Liste werden dem Browser je als Bild ausgeliefert. SVG gehört nicht dazu."""
+    """Only formats on this list are ever served to the browser as images. SVG is not one of them."""
     if data[:6] in (b"GIF87a", b"GIF89a"):
         return "image/gif"
     if data[:3] == b"\xff\xd8\xff":
@@ -64,7 +64,7 @@ def _pcx_unpack(data: bytes, needed: int) -> bytes:
 
 
 def pcx_to_png(data: bytes) -> bytes | None:
-    """Dekodiert die PCX-Varianten der DOS-Zeit. Fehlende Daten bleiben schwarz."""
+    """Decodes the PCX variants of the DOS era. Missing data stays black."""
     if not is_pcx(data):
         return None
     bits, xmin, ymin, xmax, ymax = struct.unpack_from("<BHHHH", data, 3)
@@ -115,7 +115,7 @@ def is_ansi(data: bytes, name: str) -> bool:
 
 
 def render_ansi(data: bytes) -> str:
-    """Spielt ANSI-Art auf einem 80 Spalten breiten Raster ab und liefert sicheres HTML."""
+    """Plays back ANSI art on an 80-column grid and returns safe HTML."""
     text = data[:MAX_TEXT_BYTES].split(b"\x1a", 1)[0].decode("cp437")
     cells: dict[tuple[int, int], tuple[str, int, int]] = {}
     row = col = 0
@@ -199,7 +199,7 @@ def render_ansi(data: bytes) -> str:
 
 
 def decode_text(data: bytes) -> str:
-    """Quelltexte der DOS-Zeit sind CP437. Steuerzeichen werden nicht durchgereicht."""
+    """Source files of the DOS era are CP437. Control characters are not passed through."""
     text = data[:MAX_TEXT_BYTES].decode("cp437").replace("\r\n", "\n").replace("\r", "\n")
     return re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", "·", text)
 

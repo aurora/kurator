@@ -1,4 +1,4 @@
-"""Einfache Auswertung von Pascal-Quelltext: Deklaration und USES-Abhängigkeiten."""
+"""Simple analysis of Pascal source: declaration and USES dependencies."""
 
 import re
 from dataclasses import dataclass

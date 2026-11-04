@@ -1,4 +1,4 @@
-"""Kommandozeile von kurator."""
+"""Command line interface of kurator."""
 
 import argparse
 import sys
@@ -27,7 +27,7 @@ def _cmd_scan(args, conn, config) -> int:
 
 
 def _cmd_salvage(args, conn, config) -> int:
-    """Versucht auch schon bearbeitete Archive erneut, z. B. nach einem neuen Werkzeug."""
+    """Also retries archives that were already processed, for example after adding a tool."""
     conn.execute("DELETE FROM salvage_run")
     conn.execute("UPDATE archive SET status='partial' WHERE hash IN (SELECT container FROM damaged_member)")
     conn.commit()
@@ -69,7 +69,7 @@ def _cmd_decisions(args, conn, config) -> int:
 
 
 def _cmd_where(args, conn, config) -> int:
-    """Zeigt zu einem Datei- oder Unit-Namen alle Versionen und Fundorte."""
+    """Shows all versions and locations of a file or unit name."""
     term = args.term.upper()
     rows = conn.execute(
         """SELECT DISTINCT hash FROM location WHERE UPPER(name)=? OR hash LIKE ?

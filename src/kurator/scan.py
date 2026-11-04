@@ -1,7 +1,7 @@
-"""Erfasst Quellen und packt alle gefundenen Archive rekursiv aus.
+"""Catalogues sources and recursively unpacks every archive found.
 
-Jedes Archiv wird nur einmal verarbeitet, egal wie oft es vorkommt. Ein abgebrochener
-Lauf kann fortgesetzt werden, weil pro Archiv festgeschrieben wird.
+Each archive is processed once, however often it occurs. An interrupted run can resume, because
+results are committed per archive.
 """
 
 import hashlib
@@ -29,7 +29,7 @@ def _hash_file(path: Path) -> str:
 
 
 def _clean_name(raw: str) -> str:
-    """Pfade aus alten Archiven können Bytes enthalten, die SQLite als Text ablehnt."""
+    """Paths from old archives can contain bytes that SQLite rejects as text."""
     data = os.fsencode(raw)
     try:
         return data.decode("utf-8")
@@ -68,7 +68,7 @@ def _ingest_file(conn: sqlite3.Connection, workspace: Path, path: Path, name: st
 
 
 def _walk_files(root: Path):
-    """Nur reguläre Dateien innerhalb von root; symbolische Links werden nie verfolgt."""
+    """Regular files inside root only; symbolic links are never followed."""
     for base, dirs, files in os.walk(root, followlinks=False):
         dirs[:] = sorted(d for d in dirs if not os.path.islink(os.path.join(base, d)))
         for name in sorted(files):

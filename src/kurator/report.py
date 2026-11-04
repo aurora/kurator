@@ -1,4 +1,4 @@
-"""Erzeugt den Markdown-Bericht über das erfasste Archiv."""
+"""Writes the Markdown report about the catalogued archive."""
 
 import re
 import sqlite3
@@ -22,7 +22,7 @@ def _mb(size: int | None) -> str:
 
 
 def _group_of(logical: str) -> str:
-    """Oberster Bereich eines Fundorts, z. B. VOL2/1 oder DRIVE-A/BACKUP."""
+    """Top-level area of a location, for example VOL2/1 or DRIVE-A/BACKUP."""
     outer = logical.split("!/", 1)[0]
     parts = outer.split("/")
     return "/".join(parts[:2]) if len(parts) > 2 else parts[0]
@@ -225,7 +225,7 @@ def _section_dependencies(conn: sqlite3.Connection) -> list[str]:
 
 
 def _section_groups(conn: sqlite3.Connection) -> list[str]:
-    """Belege zur Reihenfolge der Bereiche: Datumsspanne und Anteil exklusiver Inhalte."""
+    """Evidence for the order of the areas: date range and share of exclusive content."""
     per_group = defaultdict(set)
     dates = defaultdict(list)
     per_hash = defaultdict(set)

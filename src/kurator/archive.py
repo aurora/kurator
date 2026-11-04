@@ -1,7 +1,7 @@
-"""Erkennt Archive anhand ihrer Signatur und entpackt sie mit externen Werkzeugen.
+"""Detects archives by their signature and unpacks them with external tools.
 
-Archivinhalte sind nicht vertrauenswürdig: Sie werden nie ausgeführt, landen in einem
-frischen Verzeichnis, und Laufzeit und Größe der Werkzeuge sind begrenzt.
+Archive content is untrusted: it is never executed, it lands in a fresh directory, and the
+tools run with limits on time and size.
 """
 
 import json
@@ -27,7 +27,7 @@ SFX_SIGNATURES = (
 
 
 def sniff_format(path: Path, name: str) -> tuple[str, int] | None:
-    """Liefert (Format, Offset) oder None. Offset > 0 bedeutet selbstentpackend."""
+    """Returns (format, offset) or None. An offset above 0 means self-extracting."""
     with open(path, "rb") as f:
         head = f.read(64)
         if head[:2] == b"MZ":
@@ -114,7 +114,7 @@ def _arj(path: Path, out: Path) -> list[str]:
 
 TOOLCHAINS = {
     "zip": [("unar", _unar), ("7z", _7z)],
-    # bsdtar fehlt hier bewusst: Es dekodiert RAR 1.5 falsch und liefert trotzdem die volle Länge.
+    # bsdtar is left out on purpose: it decodes RAR 1.5 wrongly but still delivers the full length.
     "rar": [("unar", _unar), ("unrar", _unrar)],
     "arj": [("unar", _unar), ("arj", _arj), ("7z", _7z)],
     "lha": [("unar", _unar), ("lha", _lha), ("7z", _7z)],
@@ -168,14 +168,14 @@ def run_tool(cmd: list[str], cwd: Path, out: Path, timeout: int, max_bytes: int)
 
 
 def member_key(path: str) -> str:
-    """Werkzeuge schreiben Sonderzeichen und ../ verschieden, verglichen wird daher ein Normalname."""
+    """Tools spell special characters and ../ differently, so a normalised name is compared."""
     upper = path.replace("\\", "/").upper()
     ascii_only = "".join(c for c in upper if c.isascii() and c.isprintable()).strip()
     return "/".join(part for part in ascii_only.split("/") if part not in ("", ".", "..", "__PARENT__"))
 
 
 def zip_directory(path: Path) -> dict[str, tuple[str, int]]:
-    """Dateien laut ZIP-Inhaltsverzeichnis; leer, wenn es nicht lesbar ist."""
+    """Files according to the ZIP central directory; empty if it cannot be read."""
     try:
         with zipfile.ZipFile(path) as archive:
             return {
@@ -187,7 +187,7 @@ def zip_directory(path: Path) -> dict[str, tuple[str, int]]:
 
 
 def _zip_lacks_files(archive: Path, out: Path) -> bool:
-    """Manche Werkzeuge überspringen kaputte Dateien und melden trotzdem Erfolg."""
+    """Some tools skip broken files and still report success."""
     listed = zip_directory(archive)
     extracted = {
         member_key(os.path.relpath(os.path.join(base, name), out))
@@ -219,7 +219,7 @@ def carve(path: Path, offset: int, target: Path) -> None:
 
 
 def extract(path: Path, fmt: str, offset: int, job: Path, timeout: int, max_bytes: int) -> ExtractResult:
-    """Entpackt in job/out. Selbstentpackende Dateien werden zuvor auf den Archivteil gekürzt."""
+    """Unpacks into job/out. Self-extracting files are first cut down to their archive part."""
     ext = EXTENSIONS.get(fmt, fmt)
     candidates = []
     plain = job / f"input.{ext}"
@@ -243,7 +243,7 @@ def extract(path: Path, fmt: str, offset: int, job: Path, timeout: int, max_byte
             code, text = run_tool(build(candidate, out), job, out, timeout, max_bytes)
             messages.append(f"{tool}: rc={code} {text.strip()[-300:]}")
             if code == 124:
-                # Limit überschritten: Das Ergebnis wird verworfen, kein weiterer Versuch.
+                # Limit exceeded: discard the result and make no further attempt.
                 shutil.rmtree(out, ignore_errors=True)
                 return ExtractResult("failed", tool, text, None)
             if not _has_files(out):
@@ -253,7 +253,7 @@ def extract(path: Path, fmt: str, offset: int, job: Path, timeout: int, max_byte
             if code == 0:
                 return ExtractResult("ok", tool, "", out)
             if best is None:
-                # Teilergebnis sichern, damit ein späterer Versuch es nicht löscht.
+                # Keep the partial result so that a later attempt does not delete it.
                 keep = job / "partial"
                 shutil.rmtree(keep, ignore_errors=True)
                 shutil.move(out, keep)

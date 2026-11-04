@@ -1,4 +1,4 @@
-"""SQLite-Katalog. Inhalte liegen genau einmal im Blob-Store, Fundorte verweisen darauf."""
+"""SQLite catalog. Each content exists once in the blob store, and locations point to it."""
 
 import sqlite3
 from pathlib import Path
@@ -13,16 +13,16 @@ CREATE TABLE IF NOT EXISTS source (
 CREATE TABLE IF NOT EXISTS blob (
     hash TEXT PRIMARY KEY,
     size INTEGER NOT NULL,
-    container_format TEXT,          -- per Signatur erkanntes Archivformat
-    depth INTEGER NOT NULL,         -- geringste Verschachtelungstiefe
+    container_format TEXT,          -- archive format detected by signature
+    depth INTEGER NOT NULL,         -- lowest nesting depth
     mime TEXT,
     description TEXT,
     kind TEXT,
     language TEXT,
-    authorship TEXT,                -- gültiger Wert: Entscheidung, sonst Vorschlag
-    proposal TEXT                   -- Vorschlag des Tools, bleibt nach einer Entscheidung erhalten
+    authorship TEXT,                -- effective value: the decision, otherwise the proposal
+    proposal TEXT                   -- the tool's proposal, kept after a decision
 );
--- Entscheidungen des Menschen. Sie hängen am Inhalt und überleben jede Neuberechnung.
+-- Human decisions. They are tied to the content and survive every recalculation.
 CREATE TABLE IF NOT EXISTS decision (
     hash TEXT PRIMARY KEY,
     authorship TEXT NOT NULL,       -- own, group, third_party
@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS version_date (
     hash TEXT PRIMARY KEY,
     date TEXT NOT NULL
 );
--- Gleiches Label: gleiche Linie. Festgelegte Inhalte nehmen nicht am Ähnlichkeitsvergleich teil.
+-- Same label, same lineage. Pinned content takes no part in the similarity comparison.
 CREATE TABLE IF NOT EXISTS lineage_pin (
     hash TEXT PRIMARY KEY,
     label TEXT NOT NULL
@@ -60,7 +60,7 @@ CREATE TABLE IF NOT EXISTS archive_member (
     mtime TEXT,
     PRIMARY KEY (container, path)
 );
--- Abgeleitet: kann mit "kurator classify" jederzeit neu erzeugt werden.
+-- Derived: "kurator classify" can recreate this at any time.
 CREATE TABLE IF NOT EXISTS location (
     hash TEXT NOT NULL,
     source TEXT NOT NULL,
@@ -71,11 +71,11 @@ CREATE TABLE IF NOT EXISTS location (
     depth INTEGER NOT NULL,
     damage TEXT
 );
--- Dateien, die sich nicht unversehrt aus ihrem Archiv lösen lassen.
+-- Files that cannot be extracted intact from their archive.
 CREATE TABLE IF NOT EXISTS damaged_member (
     container TEXT NOT NULL REFERENCES archive(hash),
     path TEXT NOT NULL,
-    damage TEXT NOT NULL,           -- checksum (volle Länge), fragment (Anfang), missing (nichts)
+    damage TEXT NOT NULL,           -- checksum (full length), fragment (start only), missing (nothing)
     expected_size INTEGER,
     recovered_size INTEGER NOT NULL,
     tool TEXT,
@@ -103,7 +103,7 @@ CREATE INDEX IF NOT EXISTS mark_hash ON mark(hash);
 CREATE TABLE IF NOT EXISTS family (
     id INTEGER PRIMARY KEY,
     name TEXT NOT NULL,
-    lineage INTEGER NOT NULL,       -- mehrere Linien = gleicher Name, anderer Inhalt
+    lineage INTEGER NOT NULL,       -- several lineages: same name, different content
     language TEXT
 );
 CREATE TABLE IF NOT EXISTS family_member (
@@ -125,7 +125,7 @@ def connect(workspace: Path) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
-    # location ist abgeleitet und darf bei Schemaänderungen einfach neu entstehen.
+    # location is derived, so a schema change may simply recreate it.
     columns = [row["name"] for row in conn.execute("PRAGMA table_info(location)")]
     if columns and "damage" not in columns:
         conn.execute("DROP TABLE location")

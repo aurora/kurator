@@ -1,6 +1,6 @@
 #!/bin/sh
-# Startet kurator in der Distrobox "kurator", in der die Entpacker installiert sind.
-# -I hält Python davon ab, Module aus dem aktuellen Verzeichnis zu laden.
+# Starts kurator in the distrobox "kurator", where the unpack tools are installed.
+# -I keeps Python from loading modules from the current directory.
 here="$(cd "$(dirname "$0")/.." && pwd)"
 launch='import sys; sys.path.insert(0, sys.argv.pop(1)); from kurator.cli import main; sys.exit(main())'
 if [ -n "$CONTAINER_ID" ] || [ -f /run/.containerenv ]; then

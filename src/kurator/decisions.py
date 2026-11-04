@@ -1,7 +1,7 @@
-"""Menschliche Entscheidungen: speichern, anwenden und als Datei sichern.
+"""Human decisions: store them, apply them and back them up to a file.
 
-Die Werte hängen am Inhalts-Hash. So bleiben sie gültig, wenn der Katalog neu entsteht, und die
-Exportdatei enthält keine Archivinhalte.
+The values are keyed by content hash. They stay valid when the catalog is rebuilt, and the export
+file contains no archive content.
 """
 
 import json
@@ -36,7 +36,7 @@ def clear_decision(conn: sqlite3.Connection, hashes: list[str]) -> None:
 
 
 def set_version_date(conn: sqlite3.Connection, digest: str, date: str) -> None:
-    """Leeres Datum nimmt die Festlegung zurück."""
+    """An empty date removes the setting."""
     if not date:
         conn.execute("DELETE FROM version_date WHERE hash=?", (digest,))
         return

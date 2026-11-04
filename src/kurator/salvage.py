@@ -1,8 +1,8 @@
-"""Rettet aus beschädigten Archiven, was noch zu retten ist.
+"""Recovers whatever can still be recovered from damaged archives.
 
-Mehrere Werkzeuge versuchen dasselbe Archiv, pro Datei gewinnt das beste Ergebnis. Eine Datei
-gilt nur als unversehrt, wenn ein Werkzeug ihre Prüfsumme bestätigt. Alles andere wird als
-Schaden festgehalten und nie als normale Version behandelt. Fehlende Daten werden nicht erfunden.
+Several tools try the same archive, and the best result wins per file. A file counts as intact
+only if a tool confirms its checksum. Everything else is recorded as damage and never treated as a
+normal version. Missing data is never invented.
 """
 
 import json
@@ -40,7 +40,7 @@ class Recovered:
     file: Path
     intact: bool
     expected_size: int | None = None
-    clean_stop: bool = False        # endet genau an der Schadstelle, ohne angehängten Datenmüll
+    clean_stop: bool = False        # ends exactly at the damage, with no garbage appended
 
 
 _key = member_key
@@ -52,7 +52,7 @@ def _failed_names(output: str) -> set[str]:
 
 
 def _listing(path: Path, cwd: Path) -> dict[str, tuple[str, int]]:
-    """Erwartete Dateien aus Inhaltsverzeichnissen, soweit diese noch lesbar sind."""
+    """Expected files from the archive's directories, as far as they are still readable."""
     expected: dict[str, tuple[str, int]] = {}
     try:
         done = subprocess.run(
@@ -82,7 +82,7 @@ def _inflate_as_far_as_possible(data: bytes, limit: int) -> bytes:
 
 
 def salvage_zip(path: Path, out: Path, max_bytes: int) -> list[Recovered]:
-    """Liest ZIP-Dateien über ihre lokalen Köpfe, kommt also ohne Inhaltsverzeichnis aus."""
+    """Reads ZIP files through their local headers, so it needs no central directory."""
     data = path.read_bytes()
     results = []
     resume_at = 0
@@ -101,7 +101,7 @@ def salvage_zip(path: Path, out: Path, max_bytes: int) -> list[Recovered]:
         limit = min(size, max_bytes) if has_sizes else max_bytes
         content = chunk[:limit] if method == 0 else _inflate_as_far_as_possible(chunk, limit)
         intact = has_sizes and len(content) == size and zlib.crc32(content) == crc
-        # Bei Schaden sind die Größenangaben fragwürdig, also gleich hinter dem Kopf weitersuchen.
+        # After damage the sizes are doubtful, so continue searching right behind the header.
         resume_at = start + packed if intact else pos + 30
         if not content and size:
             results.append(Recovered(name, out / "empty", False, size))
@@ -113,7 +113,7 @@ def salvage_zip(path: Path, out: Path, max_bytes: int) -> list[Recovered]:
 
 
 def _attempt(fmt: str, path: Path, job: Path, index: int, listing, config: Config):
-    """Führt alle Werkzeuge aus und liefert ihre Ergebnisse, das Python-Verfahren zuletzt."""
+    """Runs all tools and yields their results, with the Python reader last."""
     chain = list(TOOLCHAINS.get(fmt, DEFAULT_CHAIN))
     if fmt == "rar":
         chain = [(tool, unrar_keep_broken if tool == "unrar" else build) for tool, build in chain]
@@ -132,8 +132,8 @@ def _attempt(fmt: str, path: Path, job: Path, index: int, listing, config: Confi
             key = _key(rel)
             expected = listing.get(key, (None, None))[1]
             size = file.stat().st_size
-            # Nach einem Fehlerende zählt nur, wer Prüfsummen je Datei meldet. Die Länge allein
-            # beweist nichts: Dekoder füllen eine Datei auch mit falschen Daten bis zur Sollgröße.
+            # After a failed run, only tools that report checksums per file count. Length alone
+            # proves nothing: decoders also fill a file with wrong data up to the expected size.
             verified = code == 0 or (tool in _REPORTS_PER_FILE and expected is not None and size == expected)
             found.append(Recovered(rel, file, key not in failed and verified, expected))
         yield tool, found
@@ -144,9 +144,9 @@ def _attempt(fmt: str, path: Path, job: Path, index: int, listing, config: Confi
 
 
 def _choose(candidates: list[tuple[str, Recovered]], expected: int | None):
-    """Unversehrt schlägt alles, dann sauberes Ende, sonst zählt die größte Menge.
+    """Intact beats everything, then a clean end, and otherwise the largest amount counts.
 
-    Fremde Werkzeuge hängen beim Abbruch teils Datenmüll an, mehr Bytes sind also nicht immer besser.
+    External tools sometimes append garbage when they abort, so more bytes are not always better.
     """
     for tool, item in candidates:
         if item.intact:
@@ -207,12 +207,12 @@ def salvage_archive(conn: sqlite3.Connection, workspace: Path, config: Config, d
             tool, item = _choose(found, expected)
             old = existing.get(key)
             if item is None and old is not None and not found and not known:
-                continue  # keine neue Erkenntnis zu dieser Datei
+                continue  # nothing new about this file
             display = old["path"] if old else (known[0] if known else item.path if item else key)
             recovered = 0
             if item is not None:
                 if expected is not None and item.file.stat().st_size > expected:
-                    os.truncate(item.file, expected)  # Werkzeuge schreiben bei Schäden teils zu viel
+                    os.truncate(item.file, expected)  # tools sometimes write too much when data is damaged
                 recovered = item.file.stat().st_size
                 new_hash = _ingest_file(conn, workspace, item.file, display.rsplit("/", 1)[-1], row["depth"] + 1)
                 mtime = old["mtime"] if old else _iso(item.file.stat().st_mtime, as_utc=True)
@@ -267,7 +267,7 @@ def salvage_all(conn: sqlite3.Connection, workspace: Path, config: Config, log=p
 
 
 def process_all(conn: sqlite3.Connection, workspace: Path, config: Config, log=print) -> dict[str, int]:
-    """Entpackt und rettet, bis nichts mehr offen ist. Gerettete Dateien können selbst Archive sein."""
+    """Unpacks and salvages until nothing is open. Salvaged files can be archives themselves."""
     totals: dict[str, int] = {}
     while True:
         for status, count in unpack_all(conn, workspace, config, log).items():

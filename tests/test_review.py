@@ -203,7 +203,7 @@ class ReviewCase(unittest.TestCase):
         self.assertEqual(self.authorship(digest)["authorship"], "likely_own")
 
     def test_browser_form_post_is_accepted(self):
-        """So sendet ein echter Browser ein Formular, auch mit Origin: null."""
+        """This is how a real browser submits a form, even with Origin: null."""
         digest = self.hash_of("A/HELPER.PAS")
         form = {"h": digest, "scope": "version", "value": "own", "back": "/"}
         response, _ = self.request("POST", "/decide", form, origin="null", fetch_site="same-origin")

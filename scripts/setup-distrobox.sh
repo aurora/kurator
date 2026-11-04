@@ -1,15 +1,15 @@
 #!/bin/sh
-# Richtet die Distrobox "kurator" mit allen Werkzeugen ein, die das Tool braucht.
-# Kann gefahrlos wiederholt werden. Neue Werkzeuge bitte hier eintragen.
+# Sets up the distrobox "kurator" with every tool that kurator needs.
+# Safe to run repeatedly. Add new tools here.
 set -eu
 
 BOX="${KURATOR_BOX:-kurator}"
 IMAGE="registry.fedoraproject.org/fedora-toolbox:44"
 
-# Entpacker, Dateityp-Erkennung und Laufzeit
+# Unpack tools, file type detection and runtime
 PACKAGES="unar arj lhasa cabextract bsdtar 7zip file python3 sqlite"
-# unrar von RARLAB ist unfrei und nur über RPM Fusion erhältlich. Fedoras
-# gleichnamiges Paket ist unrar-free, das alte RAR-Archive nicht zuverlässig liest.
+# unrar by RARLAB is non-free and available only through RPM Fusion. Fedora's package of
+# the same name is unrar-free, which does not read old RAR archives reliably.
 RPMFUSION="https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-44.noarch.rpm"
 
 if ! distrobox list | awk -F'|' '{gsub(/ /, "", $2); print $2}' | grep -qx "$BOX"; then

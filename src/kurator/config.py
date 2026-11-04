@@ -1,4 +1,4 @@
-"""Archivspezifische Einstellungen aus kurator.toml."""
+"""Archive-specific settings from kurator.toml."""
 
 import re
 import tomllib

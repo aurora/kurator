@@ -1,7 +1,7 @@
-"""Lokale Prüfoberfläche: Autorschaft bestätigen, Versionen ordnen, Dateien ansehen.
+"""Local review UI: confirm authorship, order versions and view files.
 
-Sie läuft nur auf 127.0.0.1 und zeigt Inhalte aus alten Archiven, die als nicht vertrauenswürdig
-gelten: Alles wird maskiert, und Skripte kommen nur aus diesem Paket.
+It runs on 127.0.0.1 only and shows content from old archives, which is treated as untrusted:
+everything is escaped, and scripts come from this package only.
 """
 
 import difflib
@@ -68,7 +68,7 @@ def family_rows(conn: sqlite3.Connection, usage: Counter) -> list[dict]:
         item = dict(row)
         item["state"] = _family_state(item)
         item["users"] = usage.get(item["name"], 0)
-        # USES nennt nur den Namen. Die Nutzungen zählen daher allein für die größte Linie.
+        # USES names only the unit, so its uses count for the largest lineage alone.
         users = item["users"] if item["lineage"] == 1 else 0
         item["importance"] = users * 3 + item["versions"] * 2
         result.append(item)
@@ -170,7 +170,7 @@ class App:
     def read_blob(self, digest: str) -> bytes:
         return blob_path(self.workspace, digest).read_bytes()
 
-    # ---- Seiten ----
+    # ---- Pages ----
 
     def page_queue(self, conn, query) -> str:
         tab = query.get("tab", "todo")
@@ -536,7 +536,7 @@ class App:
             f'<main>{body}</main></body></html>'
         )
 
-    # ---- Aktionen ----
+    # ---- Actions ----
 
     def action_decide(self, conn, form) -> str:
         digest = self._hash(form)
@@ -594,7 +594,7 @@ class App:
 
 
 def _with_done(back: str, digest: str) -> str:
-    """Nur Ziele innerhalb dieser Oberfläche, nie eine fremde Adresse."""
+    """Only targets inside this UI, never a foreign address."""
     if not back.startswith("/") or back.startswith("//") or "\\" in back:
         back = "/"
     separator = "&" if "?" in back else "?"
@@ -618,12 +618,12 @@ def make_handler(app: App, port_holder: list[int]):
             pass
 
         def _allowed_host(self) -> bool:
-            # Schützt vor DNS-Rebinding: Eine fremde Website darf nicht über ihren Namen hierher.
+            # Protects against DNS rebinding: a foreign website must not get here through its name.
             allowed = {f"127.0.0.1:{port_holder[0]}", f"localhost:{port_holder[0]}"}
             return self.headers.get("Host", "") in allowed
 
         def _same_origin(self) -> bool:
-            # Browser setzen Sec-Fetch-Site selbst, eine fremde Website kann es nicht fälschen.
+            # Browsers set Sec-Fetch-Site themselves, so a foreign website cannot forge it.
             fetch_site = self.headers.get("Sec-Fetch-Site")
             if fetch_site is not None:
                 return fetch_site == "same-origin"
@@ -635,7 +635,7 @@ def make_handler(app: App, port_holder: list[int]):
             self.send_header("Content-Length", str(len(body)))
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
-            # Nicht no-referrer: Damit schicken Browser bei Formularen nur "Origin: null".
+            # Not no-referrer: with that, browsers send only "Origin: null" for forms.
             self.send_header("Referrer-Policy", "same-origin")
             self.send_header("Cache-Control", "no-store")
             self.send_header(
@@ -679,7 +679,7 @@ def make_handler(app: App, port_holder: list[int]):
                 conn.close()
 
         def _raw(self, query) -> None:
-            """Liefert nur erkannte Bilder aus, nie Dateien, die der Browser ausführen könnte."""
+            """Serves recognised images only, never files the browser could execute."""
             digest = App._hash(query)
             path = blob_path(app.workspace, digest)
             if not path.exists():

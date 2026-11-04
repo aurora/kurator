@@ -1,1 +1,1 @@
-"""Erfasst und kuratiert unsortierte Datei- und Softwarearchive."""
+"""Catalogues and curates unsorted file and software archives."""
