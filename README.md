@@ -1,0 +1,81 @@
+# Kurator
+
+Kurator catalogues and curates messy personal archives: decades of backups, old software, your own
+source code, letters and images, often inside nested archives.
+
+It unpacks everything recursively and records each file with its exact origin. It proposes who wrote
+what and how versions evolved, then lets you confirm in a local web UI. Your sources are only ever read.
+
+**Status:** early. Cataloguing, salvage and review work. Git export and the new folder structure are
+still to come, see the [implementation plan](docs/IMPLEMENTATION_PLAN.md).
+
+## What it does
+
+- **Finds everything:** nested ZIP, RAR, ARJ, LHA and self-extracting archives, recognised by content.
+- **Keeps provenance:** identical content is stored once, with every location, such as
+  `VOL2/CODE.RAR!/LIB/UTILS.PAS`.
+- **Handles damage honestly:** it salvages what it can and flags damaged files. Only checksums prove
+  integrity.
+- **Reconstructs history:** it groups versions of a file into lineages and separates unrelated files
+  that merely share a name. Pascal programs are also analysed for unit dependencies.
+- **Lets you decide:** review by importance, compare versions and preview legacy formats such as PCX and
+  ANSI art. Your decisions survive every recalculation.
+
+## Setup
+
+The unpack tools run in a [Distrobox](https://distrobox.it/):
+
+```bash
+scripts/setup-distrobox.sh
+```
+
+The script is the single list of required tools. `unrar` is non-free and comes from RPM Fusion, which is
+only enabled inside the box.
+
+Describe your archive, so the tool can recognise your own work:
+
+```bash
+cp kurator.example.toml kurator.toml
+```
+
+## Usage
+
+Run these from the project directory, or pass `--workspace` and `--config`.
+
+```bash
+bin/kurator scan NAME=/path/to/source
+```
+
+```bash
+bin/kurator classify
+```
+
+```bash
+bin/kurator report
+```
+
+```bash
+bin/kurator review
+```
+
+| Command | Purpose |
+|---|---|
+| `scan` | Catalogues sources and unpacks archives. It can resume and salvages damaged archives. |
+| `salvage` | Retries recovery, for example after adding a tool. |
+| `classify` | Rebuilds locations, kinds, authorship proposals and lineages without unpacking again. |
+| `report` | Writes `workspace/report/bericht.md`. |
+| `review` | Starts the web UI at <http://127.0.0.1:8737/>. |
+| `where NAME` | Shows all versions and locations of a file or unit. |
+| `decisions export FILE` | Backs up your decisions. They are keyed by content hash. |
+| `decisions import FILE` | Restores them, also into a rebuilt catalog. |
+
+Review shortcuts: `o` own, `s` shared, `t` third-party, `n` next open lineage.
+
+**Privacy:** `workspace/` contains all unpacked content, including private files, and must not be
+published. A decisions export contains hashes and your notes, but no archive content.
+
+## Documentation
+
+- [AGENTS.md](AGENTS.md): how to work on this project
+- [Implementation plan](docs/IMPLEMENTATION_PLAN.md): status and next steps
+- [Architecture decisions](docs/adr/README.md): what was decided and why

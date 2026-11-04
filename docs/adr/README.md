@@ -1,0 +1,24 @@
+# Architecture Decision Records
+
+Binding decisions for Kurator. Each ADR is immutable once accepted; to change a decision, add a new ADR
+that supersedes the old one (and mark the old one `Superseded by ADR-XXXX`).
+
+Template: Status · Context · Decision · Consequences · Alternatives · Related.
+
+| ADR | Title | Status |
+|---|---|---|
+| [0001](0001-content-addressed-catalog-with-provenance.md) | Content-addressed catalog with full provenance | Accepted |
+| [0002](0002-external-unpack-tools-treating-archives-as-untrusted.md) | External unpack tools, archives treated as untrusted | Accepted |
+| [0003](0003-only-checksums-prove-integrity.md) | Only checksums prove integrity; salvage per file | Accepted |
+| [0004](0004-human-decisions-separate-from-derived-data.md) | Human decisions separate from derived data | Accepted |
+| [0005](0005-version-lineages-from-content.md) | Version lineages from content, not from names or media labels | Accepted |
+| [0006](0006-generate-git-repositories-and-defer-layout.md) | Generate git repositories; defer monorepo or multirepo | Accepted (principle); layout deferred |
+| [0007](0007-local-web-ui-on-the-standard-library.md) | Local web UI on the Python standard library | Accepted |
+| [0008](0008-generic-core-with-per-archive-configuration.md) | Generic core with per-archive configuration | Accepted |
+| [0009](0009-optional-ai-after-rules-and-never-for-sensitive-content.md) | Optional AI, after rules, never for sensitive content | Accepted (principle); not implemented |
+
+## Numbering
+
+`NNNN-kebab-title.md`, zero-padded, monotonically increasing. Do not reuse numbers. Status values:
+`Proposed`, `Accepted`, `Deprecated`, `Superseded by ADR-XXXX`. Compound values such as
+`Accepted (principle); implementation deferred` are fine when plain `Accepted` would overstate it.

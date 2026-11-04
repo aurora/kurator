@@ -1,0 +1,95 @@
+# Implementation plan
+
+Living document. Update it in the same commit as the work it describes.
+
+## Status
+
+| Milestone | State |
+|---|---|
+| M0 Project foundations | In progress |
+| M1 Catalog, unpacking, salvage | Done |
+| M2 Review UI | Done, with open items below |
+| M3 Git export | Next |
+| M4 Curated folder structure | Planned |
+| M5 AI assistance | Planned |
+| M6 Ready for other people | Planned |
+
+Reference run, a 544 MB DOS-era archive: 13,035 files, 25,822 locations including archive contents,
+13,832 distinct contents, 680 archives unpacked, 6 of them damaged. Independent checksum verification of
+10,346 files from RAR and ZIP archives found no unflagged problem.
+
+## M0 Project foundations
+
+- [x] Initialise the git repository.
+- [ ] Record the existing work as small logical commits.
+- [ ] Choose a licence (open question 1).
+- [ ] Add CI that runs the tests where the unpack tools are available.
+- [ ] Translate CLI output, the report and code comments to English. Rename `bericht.md`.
+- [ ] Split `review.py`: server and security, pages, and queries. It mixes these today.
+- [ ] Move the hard-coded Turbo Pascal unit list out of `report.py`, behind language support.
+
+## M2 Review UI: open items
+
+- [ ] Fix: stopping the launcher leaves the server running inside the box, keeping the port busy.
+- [ ] Click through split, merge, date and file search in a real browser. Automated tests only so far.
+- [ ] Classify non-source content too, as needed by M4.
+- [ ] Preview formats without support today: TGA, IFF/LBM, and possibly module music.
+
+## M3 Git export
+
+Generate repositories from the catalog, so they can be rebuilt at any time (ADR-0006).
+
+- [ ] Prototype on two libraries with many versions. Check the history by hand with the owner.
+- [ ] One commit per version with the historical date, and the origin in the commit message.
+- [ ] Convert to UTF-8 and LF in repositories. Original bytes stay in the blob store.
+- [ ] Parallel variants become branches; define how they are detected.
+- [ ] Place third-party code in a marked folder such as `vendor/`.
+- [ ] Support both layouts: one repository per project, or a monorepo. Decide after comparing real output.
+- [ ] Applications reference the library version they were found with.
+- [ ] Exclude sensitive content and anything damaged.
+
+## M4 Curated folder structure
+
+- [ ] Configurable target categories, with defaults for own projects, libraries, third-party code,
+  software, documents, letters, images, music and operating system files.
+- [ ] Rule-based placement with proposals the owner confirms in the review UI.
+- [ ] Each file once; the catalog keeps every original location.
+- [ ] Rules for backups and compiled output.
+
+## M5 AI assistance
+
+Optional and only for what rules cannot settle (ADR-0009).
+
+- [ ] Enforce the sensitive-path gate in code before any request is possible, with tests.
+- [ ] Show the user what would be sent, and the expected cost, before a run.
+- [ ] Use cases: unclear authorship, project descriptions, ambiguous categories.
+- [ ] Results are proposals only, never decisions.
+- [ ] Support a local model for sensitive content.
+
+## M6 Ready for other people
+
+- [ ] Test with an archive from another era or platform: other encodings, formats and languages.
+- [ ] Make the text encoding configurable. CP437 is assumed today.
+- [ ] Language support as modules: C, assembler and BASIC are only partly handled.
+- [ ] More containers: disk images (ADF, DSK, IMG), InstallShield `.Z`, and PKLITE or LZEXE packed programs.
+- [ ] Installation beyond Distrobox, and a clear message when a tool is missing.
+- [ ] Documentation for users, with screenshots that contain no private data.
+
+## Known defects
+
+- Date of damaged files: `PICT9.PIC` and `DRILL.EXE` can show the extraction date instead of the original.
+  They do not count as versions, so history is unaffected.
+- Dates can differ by one hour between a direct file and its archived copy, due to time zones. Treat
+  closely spaced versions with care.
+- Not independently verified: self-extracting archives, ARJ, LHA and GZIP. Their results rest on the
+  unpack tools' own checks.
+- A truncated ZIP without a directory cannot reveal which files came after the cut.
+- Authorship proposals are heuristics. "Probably own" only means "found next to, or related to, own code".
+
+## Open questions
+
+1. **Licence?** The tool calls external programs, including non-free `unrar`, but does not bundle them.
+2. **Name?** Check that "Kurator" is available before publishing.
+3. **Audience?** Enthusiasts running a CLI, or also non-technical users? This decides how far M6 goes.
+4. **Legal note?** Users' archives may hold third-party and cracked software. Outputs stay local by
+   default; what should the documentation say about publishing them?

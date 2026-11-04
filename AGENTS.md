@@ -1,0 +1,111 @@
+# Kurator: guide for contributors and coding agents
+
+Kurator catalogues and curates messy personal archives: old software, source code, documents and
+images, often inside nested archives. It records every file with its exact origin, proposes authorship
+and version history, lets a human confirm, and will generate git repositories and a clean folder tree.
+
+Read [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) for status and next steps, and
+[docs/adr/](docs/adr/README.md) before changing anything architectural.
+
+## Commands
+
+The unpack tools live in a Distrobox. `bin/kurator` runs the tool inside it.
+
+```bash
+scripts/setup-distrobox.sh
+```
+
+```bash
+distrobox enter kurator -- python3 -I tests/test_kurator.py
+```
+
+```bash
+distrobox enter kurator -- python3 -I tests/test_review.py
+```
+
+```bash
+bin/kurator review
+```
+
+Add every new external tool to `scripts/setup-distrobox.sh`. It is the only list of required tools.
+
+## Layout
+
+| Path | Responsibility |
+|---|---|
+| `src/kurator/archive.py` | Detect archive formats, run external unpack tools safely |
+| `src/kurator/scan.py` | Ingest sources into the blob store and catalog |
+| `src/kurator/salvage.py` | Recover what is possible from damaged archives |
+| `src/kurator/classify.py` | Derive locations, kinds, authorship proposals, version lineages |
+| `src/kurator/pascal.py` | Language-specific parsing |
+| `src/kurator/decisions.py` | Human decisions: store, apply, export |
+| `src/kurator/preview.py` | Render legacy formats safely |
+| `src/kurator/review.py` | Local web UI |
+| `src/kurator/report.py` | Markdown report |
+| `src/kurator/db.py` | Schema and connections |
+| `workspace/` | Catalog and blobs, never committed |
+| `kurator.toml` | One person's settings, never committed |
+
+## Working rules
+
+### Commits
+
+- Small, logical commits: one reason to change per commit. Separate refactoring from behaviour changes.
+- Code, tests and docs for one change belong in the same commit.
+- Every commit passes the tests.
+- Message: an imperative subject of at most 72 characters; a body that explains why, if not obvious.
+- Commit or push only when the owner asks for it.
+
+### Modular source
+
+- One module, one responsibility. If a description needs "and", split the module.
+- Keep dependencies one-way: `archive` < `scan` < `salvage`, and `classify` < `report`, `review`.
+- Do not put domain logic in the UI. Put it in a domain module, and let the UI call it.
+- New languages and formats go in their own modules, like `pascal.py`.
+- Prefer small functions. Match the surrounding code: naming, idiom and comment density.
+
+### Keep the core generic
+
+Nothing about one archive belongs in the code: no names, paths or tape labels. That goes in
+`kurator.toml`. Test data uses invented names. Assume other people will run this on their archives,
+with different eras, languages and encodings.
+
+### Dependencies
+
+Python standard library only (see ADR-0007). Adding a package needs a new ADR.
+
+## Non-negotiable invariants
+
+1. **Sources are read-only.** Never write to, rename or delete anything in a source.
+2. **Provenance is never lost.** Every content keeps all its exact locations, including paths through
+   nested archives.
+3. **Archive content is untrusted.** Never execute it. Run tools with limits, in a fresh directory,
+   and pass absolute paths. Do not follow symlinks. Run Python with `-I`.
+4. **Everything shown in the browser is escaped.** The UI binds to 127.0.0.1 only and keeps its strict
+   CSP, host check and same-origin check. Serve raw bytes only for allow-listed image types.
+5. **Only a checksum proves integrity.** Length, or a tool's exit code, is not proof (see ADR-0003).
+   Damaged content never counts as a version. Never invent missing data.
+6. **Human decisions survive.** Derived tables can be rebuilt at any time; decisions cannot. Key them by
+   content hash.
+7. **Sensitive content stays local.** It must never reach an AI service or a published output.
+
+## Verifying changes
+
+- Add a test with every behaviour change and every bug fix, and watch it fail first where practical.
+- **Test the web UI in a real browser.** Synthetic HTTP tests once missed that browsers send
+  `Origin: null` under `no-referrer`, which broke all saving while every test passed.
+- **Verify against real data, independently.** Check results with code other than the tool that
+  produced them. Sample data missed a tool that silently dropped damaged files.
+- When a check looks wrong, find the cause. Do not adjust the test until it passes.
+- Report honestly what was not verified.
+
+## Language
+
+Code, identifiers, documentation, commit messages and all user-facing text are in English. CLI output,
+the Markdown report and some code comments are still German; translate them when touching them (see the
+plan).
+
+## Decisions
+
+Record architectural decisions as ADRs in `docs/adr/`. Accepted ADRs are immutable: to change one, add
+a new ADR that supersedes it.
