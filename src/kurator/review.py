@@ -19,7 +19,7 @@ from .annotations import MEANINGS, add_annotation, annotations_of, remove_annota
 from .classify import apply_annotation_authorship, rebuild_family_group
 from .config import Config
 from .db import connect
-from .decisions import AUTHORSHIP_VALUES, clear_decision, decide, set_version_date
+from .decisions import AUTHORSHIP_VALUES, clear_decision, contradicted, decide, has_evidence, set_version_date
 from .preview import (
     ansi_mode, decode_text, hex_dump, image_type, is_previewable_image, is_pcx, looks_like_text, pcx_to_png,
     render_ansi, render_textmode,
@@ -541,6 +541,34 @@ class App(RulePages):
             + (f'<ul class="notes">{listed}</ul>' if listed else "")
         )
 
+    def page_decide_check(self, conn, query) -> str:
+        """The question before a decision against the proposal is saved (ADR-0013)."""
+        value = query.get("value", "")
+        if value not in AUTHORSHIP_VALUES:
+            raise BadRequest("Unknown classification.")
+        hashes = self._decision_targets(conn, query)
+        differing = self._differing(conn, hashes, value)
+        if not differing:
+            raise BadRequest("This decision needs no evidence.")
+        proposals = sorted({LABELS[conn.execute("SELECT proposal FROM blob WHERE hash=?", (d,)).fetchone()["proposal"]] for d in differing})
+        back = _safe_back(query.get("back", "/"))
+        hidden = "".join(
+            f'<input type="hidden" name="{k}" value="{e(query.get(k, ""))}">' for k in ("h", "scope", "value", "note")
+        )
+        return self.layout("Decision", (
+            "<h1>This differs from the proposal</h1>"
+            f'<div class="card"><p>You chose <strong>{e(LABELS[value])}</strong>. The tool proposed '
+            f'<strong>{e(" and ".join(proposals))}</strong> for {len(differing)} of {len(hashes)} '
+            f'{"content" if len(hashes) == 1 else "contents"}.</p>'
+            "<p class=\"muted\">Mark the notice or name that convinced you, and rules can find the same evidence "
+            "in other files.</p>"
+            f'<p><a class="button" data-key="m" href="/blob?h={differing[0]}">Mark evidence<kbd>m</kbd></a> '
+            f'<form class="inline" method="post" action="/decide">{hidden}'
+            f'<input type="hidden" name="back" value="{e(back)}"><input type="hidden" name="confirmed" value="1">'
+            '<button data-key="d">Decide without evidence<kbd>d</kbd></button></form> '
+            f'<a data-key="c" href="{e(back)}">Cancel<kbd>c</kbd></a></p></div>'
+        ))
+
     def page_diff(self, conn, query) -> str:
         first, second = self._hash(query, "a"), self._hash(query, "b")
         family = _family_of(conn, second)
@@ -667,23 +695,34 @@ class App(RulePages):
 
     # ---- Actions ----
 
+    def _decision_targets(self, conn, values: dict) -> list[str]:
+        digest = self._hash(values)
+        if values.get("scope") != "family":
+            return [digest]
+        family = _family_of(conn, digest)
+        if family is None:
+            raise BadRequest("This content does not belong to a lineage.")
+        return [m["hash"] for m in _members(conn, family["id"])]
+
+    def _differing(self, conn, hashes: list[str], value: str) -> list[str]:
+        """The contents this decision would overrule, if no evidence explains it yet (ADR-0013)."""
+        if not self.config.require_evidence or has_evidence(conn, hashes):
+            return []
+        return contradicted(conn, hashes, value)
+
     def action_decide(self, conn, form) -> str:
         digest = self._hash(form)
         value = form.get("value", "")
-        if form.get("scope") == "family":
-            family = _family_of(conn, digest)
-            if family is None:
-                raise BadRequest("This content does not belong to a lineage.")
-            hashes = [m["hash"] for m in _members(conn, family["id"])]
-        else:
-            hashes = [digest]
+        hashes = self._decision_targets(conn, form)
         if value == "clear":
             clear_decision(conn, hashes)
             return family_url(digest)
-        if value in AUTHORSHIP_VALUES:
-            decide(conn, hashes, value, form.get("note", "").strip() or None)
-        else:
+        if value not in AUTHORSHIP_VALUES:
             raise BadRequest("Unknown classification.")
+        if not form.get("confirmed") and self._differing(conn, hashes, value):
+            keep = {k: form.get(k, "") for k in ("h", "scope", "value", "note", "back")}
+            return f"/decide-check?{urlencode(keep)}"
+        decide(conn, hashes, value, form.get("note", "").strip() or None)
         back = form.get("back", "/")
         return _with_done(back, digest)
 
@@ -760,10 +799,13 @@ def _highlight(text: str, notes: list) -> str:
     return "".join(parts)
 
 
-def _with_done(back: str, digest: str) -> str:
+def _safe_back(back: str) -> str:
     """Only targets inside this UI, never a foreign address."""
-    if not back.startswith("/") or back.startswith("//") or "\\" in back:
-        back = "/"
+    return back if back.startswith("/") and not back.startswith("//") and "\\" not in back else "/"
+
+
+def _with_done(back: str, digest: str) -> str:
+    back = _safe_back(back)
     separator = "&" if "?" in back else "?"
     return f"{back}{separator}done={digest}"
 
@@ -772,7 +814,7 @@ def make_handler(app: App, port_holder: list[int]):
     pages = {
         "/": app.page_queue, "/family": app.page_family, "/blob": app.page_blob, "/preview": app.page_preview, "/diff": app.page_diff,
         "/browse": app.page_browse, "/damaged": app.page_damaged,
-        "/rules": app.page_rules, "/rule": app.page_rule, "/rule-new": app.page_rule_new,
+        "/decide-check": app.page_decide_check, "/rules": app.page_rules, "/rule": app.page_rule, "/rule-new": app.page_rule_new,
     }
     actions = {
         "/decide": app.action_decide, "/date": app.action_date, "/split": app.action_split, "/merge": app.action_merge,

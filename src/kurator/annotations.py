@@ -11,6 +11,8 @@ from datetime import datetime
 from .dating import marked_year
 
 MEANINGS = ("owner", "author", "year", "licence", "origin")
+# What explains an authorship decision. A year does not.
+EVIDENCE_MEANINGS = ("owner", "author", "origin", "licence")
 MAX_MARKED = 500
 CONTEXT = 40
 

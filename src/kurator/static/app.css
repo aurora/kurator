@@ -64,6 +64,7 @@ td.acts { white-space: nowrap; }
 .chip.conflict { color: var(--conflict); font-weight: 600; } .chip.decided { color: var(--text); }
 button, input, select { font: inherit; color: inherit; }
 button { background: var(--surface); border: 1px solid var(--line); border-radius: 5px; padding: 3px 10px; cursor: pointer; }
+a.button { display: inline-block; background: var(--surface); border: 1px solid var(--accent); border-radius: 5px; padding: 3px 10px; text-decoration: none; }
 button:hover { border-color: var(--accent); }
 button.own { color: var(--own); border-color: var(--own); } button.group { color: var(--group); border-color: var(--group); }
 button.third_party { color: var(--third); border-color: var(--third); }

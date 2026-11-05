@@ -12,6 +12,10 @@ groups = ["Example Crew"]
 # flagged, must never reach an AI service and must never be published.
 path_patterns = ["/LETTERS/", "/PRIVATE/", "\\.KEY$"]
 
+[review]
+# Ask for evidence when a decision differs from the tool's proposal (ADR-0013).
+require_evidence = true
+
 [limits]
 max_depth = 10
 max_archive_bytes = 4_000_000_000

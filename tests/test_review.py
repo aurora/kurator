@@ -4,6 +4,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlencode
@@ -11,14 +12,14 @@ from urllib.parse import urlencode
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from kurator.classify import classify
-from kurator.config import Config
+from kurator.config import Config, load_config
 from kurator.db import connect
-from kurator.annotations import annotations_of
+from kurator.annotations import add_annotation, annotations_of
 from kurator.decisions import export_decisions, import_decisions
-from kurator.preview import ansi_mode, pcx_to_png, render_ansi, render_textmode
+from kurator.preview import ansi_mode, decode_text, pcx_to_png, render_ansi, render_textmode
 from kurator.review import create_server
 from kurator.salvage import process_all
-from kurator.scan import scan_source
+from kurator.scan import blob_path, scan_source
 
 CONFIG = Config(names=["Jane Doe"], sensitive_patterns=["/LETTERS/"])
 QUIET = lambda *_: None
@@ -62,7 +63,8 @@ class ReviewCase(unittest.TestCase):
         process_all(conn, self.ws, CONFIG, log=QUIET)
         classify(conn, self.ws, CONFIG, log=QUIET)
         conn.close()
-        self.server = create_server(self.ws, CONFIG, 0)
+        self.config = replace(CONFIG, require_evidence=False)  # the tests of ADR-0013 switch it on
+        self.server = create_server(self.ws, self.config, 0)
         self.port = self.server.server_address[1]
         thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         thread.start()
@@ -737,6 +739,111 @@ class ReviewCase(unittest.TestCase):
         classify(conn, self.ws, CONFIG, log=QUIET)
         conn.close()
         self.assertEqual(len(self.rule_hit_hashes(rule_id)), 4)
+
+
+class EvidencePrompt(unittest.TestCase):
+    """ADR-0013: a decision against the proposal asks for evidence first."""
+
+    request, get, hash_of, authorship = ReviewCase.request, ReviewCase.get, ReviewCase.hash_of, ReviewCase.authorship
+
+    def setUp(self):
+        ReviewCase.setUp(self)
+        self.config.require_evidence = True
+        self.helper = self.hash_of("A/HELPER.PAS")  # proposal: likely_own
+
+    def decide(self, digest, value, **extra):
+        form = {"h": digest, "scope": "family", "value": value, "back": "/", **extra}
+        response, _ = self.request("POST", "/decide", form)
+        return response
+
+    def effective(self, digest):
+        return self.authorship(digest)["authorship"]
+
+    def mark(self, digest, meaning):
+        conn = connect(self.ws)
+        text = decode_text(blob_path(self.ws, digest).read_bytes())
+        add_annotation(conn, digest, text, 0, 5, meaning)
+        conn.commit()
+        conn.close()
+
+    def test_a_decision_against_the_proposal_is_not_saved_but_asked_about(self):
+        response = self.decide(self.helper, "third_party", note="mine")
+        self.assertEqual(response.status, 303)
+        self.assertTrue(response.getheader("Location").startswith("/decide-check?"))
+        self.assertEqual(self.effective(self.helper), "likely_own")
+
+    def test_the_question_names_the_proposal_and_offers_three_ways(self):
+        location = self.decide(self.helper, "third_party", note="mine").getheader("Location")
+        page = self.get(location)
+        self.assertIn("Probably own", page)
+        self.assertIn("Third-party", page)
+        self.assertIn(f'href="/blob?h={self.helper}"', page)
+        self.assertIn('name="confirmed" value="1"', page)
+        self.assertIn('name="note" value="mine"', page)
+        self.assertIn("Decide without evidence", page)
+        self.assertIn('href="/"', page)
+
+    def test_deciding_without_evidence_saves_the_decision(self):
+        self.decide(self.helper, "third_party", confirmed="1")
+        self.assertEqual(self.effective(self.helper), "third_party")
+
+    def test_agreeing_decisions_need_no_question(self):
+        self.decide(self.helper, "own")
+        self.assertEqual(self.effective(self.helper), "own")
+
+    def test_probably_own_is_not_agreed_with_by_group(self):
+        self.assertTrue(self.decide(self.helper, "group").getheader("Location").startswith("/decide-check?"))
+
+    def test_content_without_proposal_needs_no_question(self):
+        digest = self.hash_of("D/NOHINT.PAS")
+        self.assertIsNone(self.authorship(digest)["proposal"])
+        self.decide(digest, "third_party")
+        self.assertEqual(self.effective(digest), "third_party")
+
+    def test_existing_evidence_makes_the_question_unnecessary(self):
+        self.mark(self.helper, "owner")
+        self.decide(self.helper, "third_party")
+        self.assertEqual(self.effective(self.helper), "third_party")
+
+    def test_a_year_marking_is_no_evidence_for_authorship(self):
+        lib = self.hash_of("A/LIB.PAS")
+        conn = connect(self.ws)
+        text = decode_text(blob_path(self.ws, lib).read_bytes())
+        start = text.index("1995")
+        add_annotation(conn, lib, text, start, start + 4, "year")
+        conn.commit()
+        conn.close()
+        self.assertTrue(self.decide(lib, "group").getheader("Location").startswith("/decide-check?"))
+
+    def test_a_family_decision_asks_if_any_member_differs(self):
+        first = self.hash_of("A/LIB.PAS")
+        self.assertEqual(self.authorship(first)["proposal"], "own")
+        self.assertEqual(self.authorship(self.hash_of("B/LIB.PAS"))["proposal"], "own")
+        self.assertTrue(self.decide(first, "group").getheader("Location").startswith("/decide-check?"))
+
+    def test_switched_off_decisions_are_saved_at_once(self):
+        self.config.require_evidence = False
+        self.decide(self.helper, "third_party")
+        self.assertEqual(self.effective(self.helper), "third_party")
+
+    def test_clearing_never_asks(self):
+        self.decide(self.helper, "third_party", confirmed="1")
+        self.decide(self.helper, "clear")
+        self.assertEqual(self.effective(self.helper), "likely_own")
+
+    def test_check_page_rejects_bad_input_and_foreign_back_addresses(self):
+        for query in (f"h={self.helper}&value=boss&scope=family", "h=zz&value=own&scope=family"):
+            response, _ = self.request("GET", f"/decide-check?{query}")
+            self.assertEqual(response.status, 400, query)
+        page = self.get(f"/decide-check?h={self.helper}&value=third_party&scope=family&back=//evil.example")
+        self.assertNotIn("evil.example", page)
+
+    def test_the_setting_is_on_unless_the_file_says_otherwise(self):
+        self.assertTrue(Config().require_evidence)
+        path = self.tmp / "kurator.toml"
+        path.write_text("[review]\nrequire_evidence = false\n", encoding="utf-8")
+        self.assertFalse(load_config(path).require_evidence)
+        self.assertTrue(load_config(None).require_evidence)
 
 
 class PreviewFormats(unittest.TestCase):

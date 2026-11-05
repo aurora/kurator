@@ -10,7 +10,7 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-from .annotations import export_annotations, import_annotations
+from .annotations import EVIDENCE_MEANINGS, export_annotations, import_annotations
 from .preview import decode_text
 from .scan import blob_path
 
@@ -31,6 +31,29 @@ def decide(conn: sqlite3.Connection, hashes: list[str], authorship: str, note: s
             (digest, authorship, note or None, _now()),
         )
         conn.execute("UPDATE blob SET authorship=? WHERE hash=?", (authorship, digest))
+
+
+def contradicted(conn: sqlite3.Connection, hashes: list[str], authorship: str) -> list[str]:
+    """The contents whose proposal this decision would overrule (ADR-0013). "Probably own" agrees with own."""
+    found = []
+    for digest in hashes:
+        row = conn.execute("SELECT proposal FROM blob WHERE hash=?", (digest,)).fetchone()
+        proposal = row["proposal"] if row else None
+        if proposal is None or proposal == authorship or (proposal == "likely_own" and authorship == "own"):
+            continue
+        found.append(digest)
+    return found
+
+
+def has_evidence(conn: sqlite3.Connection, hashes: list[str]) -> bool:
+    """True if the owner marked authorship evidence in any of these contents."""
+    marks = ",".join("?" * len(EVIDENCE_MEANINGS))
+    return any(
+        conn.execute(
+            f"SELECT 1 FROM annotation WHERE hash=? AND meaning IN ({marks})", (digest, *EVIDENCE_MEANINGS)
+        ).fetchone()
+        for digest in hashes
+    )
 
 
 def clear_decision(conn: sqlite3.Connection, hashes: list[str]) -> None:

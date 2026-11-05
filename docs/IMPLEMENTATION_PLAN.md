@@ -44,6 +44,10 @@ Reference run, a 544 MB DOS-era archive: 13,035 files, 25,822 locations includin
 - [x] Rules from annotations (ADR-0012): pattern with any-number marker, hit preview, bulk confirm and reject,
   exceptions, conflict list. Hits are suggestions; confirming creates annotations, which feed authorship and
   dating. Checked in a browser, except reject and restore (covered by tests).
+- [x] Marking form above the text and sticky, so it stays in view on long files.
+- [x] Ask for evidence when a decision differs from the proposal (ADR-0013). `[review] require_evidence`,
+  on by default. Checked in a browser, except the final save (covered by tests).
+- [ ] List decisions that differ from the proposal and have no evidence.
 - [ ] Export and import rules and their exceptions. They hold archive text, so treat them like notes.
 - [ ] Search every content once per rules page. Fine for thousands of files; add a text index if it gets slow.
 - [ ] Classify non-source content too, as needed by M4.

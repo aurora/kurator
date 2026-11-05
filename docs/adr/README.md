@@ -19,6 +19,7 @@ Template: Status · Context · Decision · Consequences · Alternatives · Relat
 | [0010](0010-notice-years-as-marked-date-estimates.md) | Notice years as marked date estimates | Accepted |
 | [0011](0011-annotations-mark-evidence-in-text.md) | Annotations mark evidence in text | Accepted |
 | [0012](0012-rules-from-annotations-propose-in-bulk.md) | Rules from annotations propose in bulk | Accepted |
+| [0013](0013-ask-for-evidence-when-deciding-against-a-proposal.md) | Ask for evidence when deciding against a proposal | Accepted |
 
 ## Numbering
 

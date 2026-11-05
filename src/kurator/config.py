@@ -14,6 +14,7 @@ class Config:
     max_depth: int = 10
     max_archive_bytes: int = 4_000_000_000
     tool_timeout_seconds: int = 300
+    require_evidence: bool = True
 
     def sensitive_regexes(self) -> list[re.Pattern]:
         return [re.compile(p, re.I) for p in self.sensitive_patterns]
@@ -25,6 +26,7 @@ def load_config(path: Path | None) -> Config:
     data = tomllib.loads(path.read_text(encoding="utf-8"))
     identity = data.get("identity", {})
     limits = data.get("limits", {})
+    review = data.get("review", {})
     defaults = Config()
     return Config(
         names=identity.get("names", []),
@@ -33,4 +35,5 @@ def load_config(path: Path | None) -> Config:
         max_depth=limits.get("max_depth", defaults.max_depth),
         max_archive_bytes=limits.get("max_archive_bytes", defaults.max_archive_bytes),
         tool_timeout_seconds=limits.get("tool_timeout_seconds", defaults.tool_timeout_seconds),
+        require_evidence=bool(review.get("require_evidence", defaults.require_evidence)),
     )
