@@ -1,6 +1,6 @@
 # ADR-0005 — Version lineages from content, not from names or media labels
 
-- Status: Accepted
+- Status: Accepted; ordering amended by ADR-0010
 - Date: 2026-11-04
 - Deciders: Harald Lapp (owner)
 
