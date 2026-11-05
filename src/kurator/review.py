@@ -6,7 +6,6 @@ everything is escaped, and scripts come from this package only.
 
 import difflib
 import json
-import re
 import sqlite3
 import threading
 import traceback
@@ -16,7 +15,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
-from .classify import rebuild_family_group
+from .annotations import MEANINGS, add_annotation, annotations_of, remove_annotation
+from .classify import apply_annotation_authorship, rebuild_family_group
 from .config import Config
 from .db import connect
 from .decisions import AUTHORSHIP_VALUES, clear_decision, decide, set_version_date
@@ -24,14 +24,16 @@ from .preview import (
     ansi_mode, decode_text, hex_dump, image_type, is_previewable_image, is_pcx, looks_like_text, pcx_to_png,
     render_ansi, render_textmode,
 )
+from .review_rules import RulePages
 from .scan import blob_path
+from .webbase import HASH as _HASH, BadRequest
+from .timeline import YearFilter, period_text, year_bar, year_fields, year_of
 
 HOST = "127.0.0.1"
 PAGE_SIZE = 100
 DIFF_MAX_LINES = 8000
 STATIC = Path(__file__).parent / "static"
 STATIC_TYPES = {"app.css": "text/css; charset=utf-8", "app.js": "text/javascript; charset=utf-8"}
-_HASH = re.compile(r"[0-9a-f]{64}")
 
 LABELS = {
     "own": "Own", "group": "Shared", "likely_own": "Probably own", "third_party": "Third-party", None: "Unknown",
@@ -44,16 +46,14 @@ TODO_STATES = ("conflict", "likely", "group", "unknown")
 DECISION_KEYS = {"own": "o", "group": "s", "third_party": "t"}
 
 
-class BadRequest(Exception):
-    pass
-
-
 def family_rows(conn: sqlite3.Connection, usage: Counter) -> list[dict]:
     rows = conn.execute(
         """SELECT f.id, f.name, f.lineage, f.language, COUNT(*) AS versions,
                   (SELECT n.hash FROM family_member n WHERE n.family_id=f.id ORDER BY n.seq DESC LIMIT 1) AS rep,
                   MIN(CASE WHEN m.date_ok THEN m.best_date END) AS first_date,
                   MAX(CASE WHEN m.date_ok THEN m.best_date END) AS last_date,
+                  SUM(m.date_ok=0) AS undated,
+                  SUM(m.date_source IN ('notice','marked')) AS estimated,
                   SUM(d.hash IS NOT NULL) AS decided,
                   SUM(d.hash IS NULL AND b.proposal IS 'own') AS own,
                   SUM(d.hash IS NULL AND b.proposal IS 'likely_own') AS likely,
@@ -68,6 +68,8 @@ def family_rows(conn: sqlite3.Connection, usage: Counter) -> list[dict]:
     for row in rows:
         item = dict(row)
         item["state"] = _family_state(item)
+        item["first_year"] = year_of(item["first_date"])
+        item["last_year"] = year_of(item["last_date"])
         item["users"] = usage.get(item["name"], 0)
         # USES names only the unit, so its uses count for the largest lineage alone.
         users = item["users"] if item["lineage"] == 1 else 0
@@ -109,11 +111,13 @@ def _family_of(conn: sqlite3.Connection, digest: str) -> sqlite3.Row | None:
 
 def _members(conn: sqlite3.Connection, family_id: int) -> list[sqlite3.Row]:
     return conn.execute(
-        """SELECT m.hash, m.seq, m.best_date, m.date_ok, b.size, b.proposal, b.authorship,
-                  d.authorship AS decision, d.note, v.date AS fixed_date,
+        """SELECT m.hash, m.seq, m.best_date, m.date_ok, m.date_source, b.size, b.proposal, b.authorship,
+                  d.authorship AS decision, d.note, v.date AS fixed_date, COALESCE((SELECT a.text FROM annotation a WHERE a.hash=m.hash AND a.meaning='year' ORDER BY a.start LIMIT 1),
+                           t.evidence) AS date_evidence,
                   (SELECT COUNT(*) FROM location l WHERE l.hash=m.hash) AS locations
            FROM family_member m JOIN blob b ON b.hash=m.hash
            LEFT JOIN decision d ON d.hash=m.hash LEFT JOIN version_date v ON v.hash=m.hash
+           LEFT JOIN text_year t ON t.hash=m.hash
            WHERE m.family_id=? ORDER BY m.seq""",
         (family_id,),
     ).fetchall()
@@ -131,10 +135,30 @@ def date_text(value: str | None) -> str:
     return value[:10] if value else "–"
 
 
-def _span(first: str | None, last: str | None) -> str:
-    if not first:
-        return "–"
-    return date_text(first) if date_text(first) == date_text(last) else f"{date_text(first)} – {date_text(last)}"
+def _version_date(member: sqlite3.Row) -> str:
+    if not member["date_ok"]:
+        return f'<span class="muted">unclear: {date_text(member["best_date"])}</span>'
+    if member["date_source"] == "notice":
+        title = f' title="{e(member["date_evidence"] or "")}"'
+        return f'<span class="muted"{title}>~{member["best_date"][:4]} from notice</span>'
+    if member["date_source"] == "marked":
+        title = f' title="{e(member["date_evidence"] or "")}"'
+        return f'<span class="muted"{title}>~{member["best_date"][:4]} marked by you</span>'
+    return date_text(member["best_date"])
+
+
+def _when_links(url, chosen: YearFilter, counts: dict[str, int]) -> str:
+    """Shortcuts for the two questions a year range cannot express."""
+    parts = []
+    for when, label in (("undated", "No date"), ("several", "Several years")):
+        if when not in counts:
+            continue
+        state = ' class="on"' if chosen.when == when else ""
+        target = url({"when": "" if chosen.when == when else when, "from": "", "to": ""})
+        parts.append(f'<a{state} href="{e(target)}">{label} <span class="muted">{counts[when]}</span></a>')
+    if chosen.active:
+        parts.append(f'<a href="{e(url({"when": "", "from": "", "to": ""}))}">Clear dates</a>')
+    return f'<span class="when">{" ".join(parts)}</span>'
 
 
 def _split(listing: str) -> str:
@@ -162,7 +186,7 @@ def _decide_form(digest: str, value: str, back: str, scope="family", big=False, 
     )
 
 
-class App:
+class App(RulePages):
     def __init__(self, workspace: Path, config: Config):
         self.workspace = workspace
         self.config = config
@@ -185,28 +209,42 @@ class App:
     def page_queue(self, conn, query) -> str:
         tab = query.get("tab", "todo")
         needle = query.get("q", "").strip().upper()
+        chosen = YearFilter.parse(query)
+
+        def url(changes: dict) -> str:
+            params = {"tab": tab, "q": query.get("q", ""), **chosen.params(), **changes}
+            return "/?" + urlencode({key: value for key, value in params.items() if value})
+
         rows = family_rows(conn, self.usage)
-        counts = Counter(r["state"] for r in rows)
+        done = sum(1 for r in rows if r["state"] == "decided")
+        named = [r for r in rows if needle in r["name"]] if needle else rows
+        dated = [r for r in named if chosen.matches(r["first_year"], r["last_year"], r["undated"])]
+        counts = Counter(r["state"] for r in dated)
         todo = sum(counts[s] for s in TODO_STATES)
-        done = counts["decided"]
-        tabs = [("todo", "To review", todo)] + [(s, STATES[s], counts[s]) for s in STATES] + [("all", "All", len(rows))]
+        tabs = [("todo", "To review", todo)] + [(s, STATES[s], counts[s]) for s in STATES] + [("all", "All", len(dated))]
         links = "".join(
-            f'<a class="{"on" if key == tab else ""}" href="/?{urlencode({"tab": key, "q": query.get("q", "")})}">{e(label)} '
+            f'<a class="{"on" if key == tab else ""}" href="{e(url({"tab": key, "page": ""}))}">{e(label)} '
             f'<span class="muted">{count}</span></a>'
             for key, label, count in tabs
         )
-        if tab == "todo":
-            shown = [r for r in rows if r["state"] in TODO_STATES]
-        elif tab == "all":
-            shown = rows
-        else:
-            shown = [r for r in rows if r["state"] == tab]
-        if needle:
-            shown = [r for r in shown if needle in r["name"]]
+
+        def in_tab(row):
+            return tab == "all" or (row["state"] in TODO_STATES if tab == "todo" else row["state"] == tab)
+
+        shown = [r for r in dated if in_tab(r)]
+        # The bar shows the current tab and name search, and stays complete while a year is chosen.
+        per_year = Counter()
+        for row in named:
+            if in_tab(row) and row["first_year"]:
+                per_year.update(range(row["first_year"], row["last_year"] + 1))
+        when_counts = {
+            "undated": sum(1 for r in named if in_tab(r) and r["undated"]),
+            "several": sum(1 for r in named if in_tab(r) and r["first_year"] and r["first_year"] != r["last_year"]),
+        }
         page = max(int(query.get("page", "1")) if query.get("page", "1").isdigit() else 1, 1)
         total = len(shown)
         visible = shown[(page - 1) * PAGE_SIZE:page * PAGE_SIZE]
-        back = "/?" + urlencode({"tab": tab, "q": query.get("q", ""), "page": page})
+        back = url({"page": page})
         body = ['<h1>Source lineage review</h1>']
         body.append(
             f'<p class="muted">{done} of {len(rows)} lineages fully decided. '
@@ -218,8 +256,10 @@ class App:
         body.append(
             f'<form class="filters" method="get" action="/"><input type="hidden" name="tab" value="{e(tab)}">'
             f'<input type="search" name="q" placeholder="Name contains…" value="{e(query.get("q", ""))}">'
-            f'<button>Filter</button> <span class="muted">{total} matches</span></form>'
+            f'{year_fields(sorted(per_year), chosen)}'
+            f'<button>Filter</button> <span class="muted">{total} matches</span> {_when_links(url, chosen, when_counts)}</form>'
         )
+        body.append(year_bar(lambda year: url({"from": year, "to": year, "when": "", "page": ""}), per_year, chosen))
         lines = []
         for row in visible:
             buttons = "".join(_decide_form(row["rep"], v, back) + " " for v in AUTHORSHIP_VALUES)
@@ -228,19 +268,19 @@ class App:
                 f'<tr data-preview="{row["rep"]}"><td><a href="{family_url(row["rep"])}">{e(row["name"])}</a>{lineage}</td>'
                 f'<td class="wide-only">{e(row["language"] or "–")}</td><td>{state_chip(row["state"])}</td>'
                 f'<td class="num">{row["versions"]}</td><td class="num">{row["users"] or "–"}</td>'
-                f'<td class="mono wide-only">{_span(row["first_date"], row["last_date"])}</td>'
+                f'<td class="mono nowrap">{period_text(row["first_year"], row["last_year"], row["estimated"] > 0)}</td>'
                 f'<td class="acts">{buttons}</td></tr>'
             )
         table = (
             '<div class="tablewrap"><table><thead><tr><th>Name</th><th class="wide-only">Language</th><th>State</th>'
-            '<th class="num">Versions</th><th class="num">Uses</th><th class="wide-only">Period</th><th>Classify whole lineage</th>'
+            '<th class="num">Versions</th><th class="num">Uses</th><th>Period</th><th>Classify whole lineage</th>'
             f'</tr></thead><tbody>{"".join(lines) or "<tr><td colspan=7 class=muted>Nothing here.</td></tr>"}</tbody></table></div>'
         )
         pages = []
         if page > 1:
-            pages.append(f'<a href="/?{urlencode({"tab": tab, "q": query.get("q", ""), "page": page - 1})}">Previous</a>')
+            pages.append(f'<a href="{e(url({"page": page - 1}))}">Previous</a>')
         if page * PAGE_SIZE < total:
-            pages.append(f'<a href="/?{urlencode({"tab": tab, "q": query.get("q", ""), "page": page + 1})}">Next</a>')
+            pages.append(f'<a href="{e(url({"page": page + 1}))}">Next</a>')
         pager = f'<p>{" · ".join(pages)}</p>' if pages else ""
         body.append(_split(table + pager))
         return self.layout("Review", "".join(body))
@@ -279,7 +319,8 @@ class App:
         body = [self._flash(conn, query)]
         body.append(
             f'<h1>{e(title)}</h1><p>{state_chip(this["state"])} <span class="muted">'
-            f'{e(family["language"] or "–")}, {len(members)} versions, used by {this["users"]} source files</span></p>'
+            f'{e(family["language"] or "–")}, {len(members)} versions, '
+            f'{period_text(this["first_year"], this["last_year"], this["estimated"] > 0)}, used by {this["users"]} source files</span></p>'
         )
         decided = {m["decision"] for m in members}
         note = next((m["note"] for m in members if m["note"]), "")
@@ -317,7 +358,7 @@ class App:
                 diff = f'<a href="/diff?a={previous}&amp;b={digest}">Compare</a> · '
             else:
                 diff = ""
-            date_cell = f'<span class="muted">unclear: {date_text(member["best_date"])}</span>' if not member["date_ok"] else date_text(member["best_date"])
+            date_cell = _version_date(member)
             fixed = (member["fixed_date"] or "")[:10]
             date_form = (
                 f'<form class="inline" method="post" action="/date"><input type="hidden" name="h" value="{digest}">'
@@ -444,7 +485,7 @@ class App:
         )
         details = (
             f'<div class="card"><details{" open" if len(locations) <= open_paths_up_to else ""}><summary>{len(locations)} locations</summary>'
-            f'<ul class="paths">{paths}{more}</ul></details></div>{mark_html}<h2>Content</h2>{self._preview(digest, names, data, blob["kind"])}'
+            f'<ul class="paths">{paths}{more}</ul></details></div>{mark_html}<h2>Content</h2>{self._preview(conn, digest, names, data, blob["kind"])}'
         )
         return name, heading, details
 
@@ -461,7 +502,7 @@ class App:
         _, heading, details = self._file_view(conn, digest, open_paths_up_to=3)
         return f'<p class="pane-open"><a href="/blob?h={digest}">Open full page</a></p>{heading}{details}'
 
-    def _preview(self, digest: str, names: list[str], data: bytes, kind: str | None) -> str:
+    def _preview(self, conn, digest: str, names: list[str], data: bytes, kind: str | None) -> str:
         if is_previewable_image(data):
             return f'<img class="preview" src="/raw?h={digest}" alt="Preview of {e(names[0])}">'
         # Source code can contain escape codes as data, and must stay readable as code.
@@ -474,8 +515,31 @@ class App:
             return f'<pre class="ansi">{render_textmode(data)}</pre>'
         if looks_like_text(data):
             cut = '<p class="muted">Truncated to 1 MB.</p>' if len(data) > 1_000_000 else ""
-            return f'{cut}<pre class="file">{e(decode_text(data))}</pre>'
+            return f'{cut}{self._text_view(conn, digest, decode_text(data))}'
         return f'<p class="muted">No preview for this format. Start of the file:</p><pre class="file">{e(hex_dump(data))}</pre>'
+
+    def _text_view(self, conn, digest: str, text: str) -> str:
+        """The text with the owner's markings highlighted, and the form to add or remove markings."""
+        notes = annotations_of(conn, digest)
+        options = "".join(f'<option value="{m}">{m}</option>' for m in MEANINGS)
+        back = quote(f"/blob?h={digest}", safe="/?=")
+        listed = "".join(
+            f'<li><span class="chip">{e(n["meaning"])}</span> <span class="mono">{e(n["text"])}</span>'
+            f'<form class="inline" method="post" action="/unannotate">'
+            f'<input type="hidden" name="h" value="{digest}"><input type="hidden" name="id" value="{n["id"]}">'
+            f'<input type="hidden" name="back" value="{back}"><button title="Remove this marking">Remove</button></form>'
+            f' <a href="/rule-new?a={n["id"]}" title="Look for the same evidence in other files">Make rule</a></li>'
+            for n in notes
+        )
+        return (
+            f'<pre class="file" data-hash="{digest}">{_highlight(text, notes)}</pre>'
+            f'<form class="mark-form card" method="post" action="/annotate">'
+            f'<input type="hidden" name="h" value="{digest}"><input type="hidden" name="start"><input type="hidden" name="end">'
+            f'<input type="hidden" name="back" value="{back}">'
+            '<p class="muted" data-selected>Select text above to mark evidence, such as a notice or a name.</p>'
+            f'<select name="meaning">{options}</select> <button disabled>Mark selection</button></form>'
+            + (f'<ul class="notes">{listed}</ul>' if listed else "")
+        )
 
     def page_diff(self, conn, query) -> str:
         first, second = self._hash(query, "a"), self._hash(query, "b")
@@ -502,6 +566,35 @@ class App:
     def page_browse(self, conn, query) -> str:
         needle = query.get("q", "").strip()
         kind = query.get("kind", "")
+        chosen = YearFilter.parse(query)
+        if chosen.when == "several":
+            chosen = YearFilter(chosen.first, chosen.last)
+
+        def url(changes: dict) -> str:
+            params = {"q": needle, "kind": kind, **chosen.params(), **changes}
+            return "/browse?" + urlencode({key: value for key, value in params.items() if value})
+
+        base, base_params = ["1=1"], []
+        if needle:
+            base.append("l.logical_path LIKE ? ESCAPE '\\'")
+            base_params.append("%" + needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
+        if kind:
+            base.append("b.kind=?")
+            base_params.append(kind)
+        scope = " AND ".join(base)
+        per_year = {
+            int(r["y"]): r["n"]
+            for r in conn.execute(
+                f"""SELECT substr(l.mtime,1,4) AS y, COUNT(DISTINCT l.hash) AS n FROM location l JOIN blob b ON b.hash=l.hash
+                    WHERE {scope} AND l.date_ok=1 GROUP BY y""",
+                base_params,
+            )
+        }
+        undated_count = conn.execute(
+            f"""SELECT COUNT(*) FROM (SELECT l.hash FROM location l JOIN blob b ON b.hash=l.hash WHERE {scope}
+                GROUP BY l.hash HAVING SUM(l.date_ok)=0)""",
+            base_params,
+        ).fetchone()[0]
         kinds = [r["kind"] for r in conn.execute("SELECT DISTINCT kind FROM blob WHERE kind IS NOT NULL ORDER BY kind")]
         options = "".join(
             f'<option value="{e(k)}"{" selected" if k == kind else ""}>{e(k)}</option>' for k in kinds
@@ -509,21 +602,24 @@ class App:
         form = (
             f'<h1>Browse files</h1><form class="filters" method="get" action="/browse">'
             f'<input type="search" name="q" placeholder="Name or path contains…" value="{e(needle)}">'
-            f'<select name="kind"><option value="">All kinds</option>{options}</select><button>Search</button></form>'
+            f'<select name="kind"><option value="">All kinds</option>{options}</select>{year_fields(sorted(per_year), chosen)}'
+            f'<button>Search</button> {_when_links(url, chosen, {"undated": undated_count})}</form>'
+            + year_bar(lambda year: url({"from": year, "to": year, "when": ""}), per_year, chosen)
         )
-        if not needle and not kind:
-            return self.layout("Files", form + '<p class="muted">Enter a search term or choose a kind.</p>')
-        conditions, params = [], []
-        if needle:
-            conditions.append("l.logical_path LIKE ? ESCAPE '\\'")
-            params.append("%" + needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
-        if kind:
-            conditions.append("b.kind=?")
-            params.append(kind)
+        if not needle and not kind and not chosen.active:
+            return self.layout("Files", form + '<p class="muted">Enter a search term, choose a kind or pick a year.</p>')
+        conditions, params = list(base), list(base_params)
+        if chosen.first is not None:
+            conditions.append("l.date_ok=1 AND substr(l.mtime,1,4)>=?")
+            params.append(str(chosen.first))
+        if chosen.last is not None:
+            conditions.append("l.date_ok=1 AND substr(l.mtime,1,4)<=?")
+            params.append(str(chosen.last))
+        having = "HAVING SUM(l.date_ok)=0" if chosen.when == "undated" else ""
         rows = conn.execute(
             f"""SELECT b.hash, b.size, b.kind, MIN(l.logical_path) AS path, COUNT(*) AS n, MIN(l.mtime) AS mtime
                 FROM location l JOIN blob b ON b.hash=l.hash WHERE {' AND '.join(conditions)}
-                GROUP BY b.hash ORDER BY path LIMIT 300""",
+                GROUP BY b.hash {having} ORDER BY path LIMIT 300""",
             params,
         ).fetchall()
         lines = "".join(
@@ -565,7 +661,7 @@ class App:
             f'<title>{e(title)} · Kurator</title><link rel="stylesheet" href="/static/app.css">'
             '<script src="/static/app.js" defer></script></head><body>'
             '<header class="top"><strong>Kurator</strong><nav><a href="/">Review</a>'
-            '<a href="/browse">Files</a><a href="/damaged">Damaged</a></nav></header>'
+            '<a href="/browse">Files</a><a href="/rules">Rules</a><a href="/damaged">Damaged</a></nav></header>'
             f'<main>{body}</main></body></html>'
         )
 
@@ -618,12 +714,50 @@ class App:
         rebuild_family_group(conn, self.workspace, first)
         return family_url(first)
 
+    def action_annotate(self, conn, form) -> str:
+        digest = self._hash(form)
+        try:
+            start, end = int(form.get("start", "")), int(form.get("end", ""))
+            meaning = form.get("meaning", "")
+            add_annotation(conn, digest, decode_text(self.read_blob(digest)), start, end, meaning)
+        except ValueError as error:
+            raise BadRequest(str(error)) from error
+        self._apply_annotations(conn, [digest], meaning)
+        return _with_done(form.get("back", "/"), digest)
+
+    def action_unannotate(self, conn, form) -> str:
+        digest = self._hash(form)
+        try:
+            found = conn.execute("SELECT meaning FROM annotation WHERE id=? AND hash=?", (int(form.get("id", "")), digest)).fetchone()
+            remove_annotation(conn, digest, int(form.get("id", "")))
+        except ValueError as error:
+            raise BadRequest("Invalid marking.") from error
+        if found:
+            self._apply_annotations(conn, [digest], found["meaning"])
+        return _with_done(form.get("back", "/"), digest)
+
     @staticmethod
     def _hash(values: dict, key: str = "h") -> str:
         digest = values.get(key, "")
         if not _HASH.fullmatch(digest):
             raise BadRequest("Invalid hash.")
         return digest
+
+
+def _highlight(text: str, notes: list) -> str:
+    """Escaped text with a <mark> around every marked range. Overlapping ranges share their segments."""
+    if not notes:
+        return e(text)
+    cuts = sorted({0, len(text), *(n["start"] for n in notes), *(n["end"] for n in notes)})
+    parts = []
+    for start, end in zip(cuts, cuts[1:]):
+        meanings = [n["meaning"] for n in notes if n["start"] <= start and end <= n["end"]]
+        if meanings:
+            classes = " ".join(f"note-{m}" for m in dict.fromkeys(meanings))
+            parts.append(f'<mark class="note {classes}" title="{e(", ".join(dict.fromkeys(meanings)))}">{e(text[start:end])}</mark>')
+        else:
+            parts.append(e(text[start:end]))
+    return "".join(parts)
 
 
 def _with_done(back: str, digest: str) -> str:
@@ -638,9 +772,13 @@ def make_handler(app: App, port_holder: list[int]):
     pages = {
         "/": app.page_queue, "/family": app.page_family, "/blob": app.page_blob, "/preview": app.page_preview, "/diff": app.page_diff,
         "/browse": app.page_browse, "/damaged": app.page_damaged,
+        "/rules": app.page_rules, "/rule": app.page_rule, "/rule-new": app.page_rule_new,
     }
     actions = {
         "/decide": app.action_decide, "/date": app.action_date, "/split": app.action_split, "/merge": app.action_merge,
+        "/annotate": app.action_annotate, "/unannotate": app.action_unannotate,
+        "/rule-create": app.action_rule_create, "/rule-confirm": app.action_rule_confirm, "/rule-reject": app.action_rule_reject,
+        "/rule-restore": app.action_rule_restore, "/rule-delete": app.action_rule_delete,
     }
 
     class Handler(BaseHTTPRequestHandler):
@@ -735,7 +873,9 @@ def make_handler(app: App, port_holder: list[int]):
             if length > 100_000:
                 return self._send(413, b"Too large", "text/plain")
             raw = self.rfile.read(length).decode("utf-8", "replace")
-            form = {k: v[0] for k, v in parse_qs(raw, keep_blank_values=True).items()}
+            fields = parse_qs(raw, keep_blank_values=True)
+            form = {k: v[0] for k, v in fields.items()}
+            form["_all"] = fields  # repeated fields, such as the checked rows of a list
             action = actions.get(urlsplit(self.path).path)
             if action is None:
                 return self._error(404, "Not found.")

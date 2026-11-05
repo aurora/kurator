@@ -79,3 +79,43 @@ document.addEventListener("keydown", (event) => {
       || document.querySelector("tr[data-default]") || rows[0], { scroll: false });
   }
 })();
+
+// Marking evidence. The selection becomes offsets into the text the server decoded and escaped.
+(() => {
+  const textOf = (node) => (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement);
+  const offsetIn = (pre, node, at) => {
+    const range = document.createRange();
+    range.setStart(pre, 0);
+    range.setEnd(node, at);
+    return range.toString().length;
+  };
+
+  // Leaving the text (for example to open the menu) keeps the last selection in the form.
+  document.addEventListener("selectionchange", () => {
+    const selection = getSelection();
+    if (!selection.rangeCount || selection.isCollapsed) return;
+    const range = selection.getRangeAt(0);
+    const pre = textOf(range.commonAncestorContainer).closest("pre.file[data-hash]");
+    const form = pre && pre.nextElementSibling;
+    if (!form || !form.classList.contains("mark-form")) return;
+    const picked = range.toString();
+    const lead = picked.length - picked.trimStart().length;
+    const marked = picked.trim();
+    if (!marked) return;
+    const start = offsetIn(pre, range.startContainer, range.startOffset) + lead;
+    form.elements.start.value = start;
+    form.elements.end.value = start + marked.length;
+    form.querySelector("[data-selected]").textContent = `Selected: ${marked.length > 80 ? `${marked.slice(0, 80)}…` : marked}`;
+    form.querySelector("button").disabled = false;
+  });
+
+  // A marking made in the preview pane returns to the list the pane belongs to.
+  document.addEventListener("submit", (event) => {
+    const back = event.target.elements && event.target.elements.back;
+    if (!back || !event.target.closest("#preview-pane")) return;
+    const params = new URLSearchParams(location.search);
+    params.delete("done");
+    const query = params.toString();
+    back.value = location.pathname + (query ? `?${query}` : "");
+  });
+})();

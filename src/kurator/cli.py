@@ -60,11 +60,15 @@ def _cmd_review(args, conn, config) -> int:
 
 def _cmd_decisions(args, conn, config) -> int:
     if args.action == "export":
-        print(f"{export_decisions(conn, args.file)} Einträge nach {args.file} geschrieben")
+        print(f"{export_decisions(conn, args.file)} entries written to {args.file}")
     else:
-        print(f"{import_decisions(conn, args.file)} Einträge aus {args.file} übernommen")
+        taken, skipped = import_decisions(conn, args.file, args.workspace)
+        print(f"{taken} entries taken over from {args.file}")
+        if skipped:
+            print(f"{skipped} markings skipped: content not in the catalog yet, or the range does not fit. "
+                  "Import again after scanning.")
         conn.commit()
-        print("Danach bitte classify und report ausführen.")
+        print("Now run classify and report.")
     return 0
 
 

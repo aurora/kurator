@@ -29,6 +29,34 @@ CREATE TABLE IF NOT EXISTS decision (
     note TEXT,
     decided_at TEXT NOT NULL
 );
+-- Evidence the owner marked in a text (ADR-0011). Offsets refer to the decoded text of this content.
+CREATE TABLE IF NOT EXISTS annotation (
+    id INTEGER PRIMARY KEY,
+    hash TEXT NOT NULL,
+    start INTEGER NOT NULL,
+    end INTEGER NOT NULL,
+    meaning TEXT NOT NULL,          -- owner, author, year, licence, origin
+    text TEXT NOT NULL,             -- the marked text
+    before TEXT NOT NULL,           -- context on the same line, to find the range again
+    after TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE (hash, start, end, meaning)
+);
+CREATE INDEX IF NOT EXISTS annotation_hash ON annotation(hash);
+-- Rules from annotations (ADR-0012). The owner's input: a text pattern and the meaning it suggests.
+CREATE TABLE IF NOT EXISTS note_rule (
+    id INTEGER PRIMARY KEY,
+    pattern TEXT NOT NULL,          -- literal text; "<n>" matches any number
+    meaning TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE (pattern, meaning)
+);
+-- Contents the owner removed from a rule's suggestions.
+CREATE TABLE IF NOT EXISTS rule_exception (
+    rule_id INTEGER NOT NULL REFERENCES note_rule(id),
+    hash TEXT NOT NULL,
+    PRIMARY KEY (rule_id, hash)
+);
 CREATE TABLE IF NOT EXISTS version_date (
     hash TEXT PRIMARY KEY,
     date TEXT NOT NULL
@@ -111,12 +139,18 @@ CREATE TABLE IF NOT EXISTS family_member (
     hash TEXT NOT NULL,
     seq INTEGER NOT NULL,
     best_date TEXT,
-    date_ok INTEGER NOT NULL
+    date_ok INTEGER NOT NULL,
+    date_source TEXT NOT NULL       -- manual, marked and notice (year only), file, none
 );
 CREATE INDEX IF NOT EXISTS family_member_hash ON family_member(hash);
+CREATE TABLE IF NOT EXISTS text_year (
+    hash TEXT PRIMARY KEY,
+    year INTEGER NOT NULL,
+    evidence TEXT NOT NULL
+);
 """
 
-DERIVED_TABLES = ("location", "pascal_module", "mark", "family_member", "family")
+DERIVED_TABLES = ("location", "pascal_module", "mark", "text_year", "family_member", "family")
 
 
 def connect(workspace: Path) -> sqlite3.Connection:
@@ -129,6 +163,11 @@ def connect(workspace: Path) -> sqlite3.Connection:
     columns = [row["name"] for row in conn.execute("PRAGMA table_info(location)")]
     if columns and "damage" not in columns:
         conn.execute("DROP TABLE location")
+    # The same goes for the lineages. Until the next classify, the review lists are empty.
+    columns = [row["name"] for row in conn.execute("PRAGMA table_info(family_member)")]
+    if columns and "date_source" not in columns:
+        conn.execute("DROP TABLE family_member")
+        conn.execute("DELETE FROM family")
     conn.executescript(SCHEMA)
     if "proposal" not in [row["name"] for row in conn.execute("PRAGMA table_info(blob)")]:
         conn.execute("ALTER TABLE blob ADD COLUMN proposal TEXT")

@@ -33,6 +33,19 @@ Reference run, a 544 MB DOS-era archive: 13,035 files, 25,822 locations includin
 
 - [ ] Fix: stopping the launcher leaves the server running inside the box, keeping the port busy.
 - [ ] Click through split, merge, date and file search in a real browser. Automated tests only so far.
+- [x] Annotation table and module (ADR-0011): `annotation`, `add_annotation`, `annotations_of`, `remove_annotation`.
+- [x] Annotations in the review UI: select text in the preview, choose a meaning, list and remove. Checked in a browser.
+- [x] `author`/`owner` markings propose authorship and replace the heuristic's owners for that file. `year`
+  markings date the version, after a date set by hand and before the file date (source `marked`).
+  After a marking changes, the UI updates that one content. A full `classify` gives the same result.
+- [ ] Show the marked evidence next to the proposal in the lineage view, and list files that have a marking.
+- [x] Export and import annotations without the marked text. Import takes the text from the content and
+  reports markings it had to skip (ADR-0004, ADR-0011).
+- [x] Rules from annotations (ADR-0012): pattern with any-number marker, hit preview, bulk confirm and reject,
+  exceptions, conflict list. Hits are suggestions; confirming creates annotations, which feed authorship and
+  dating. Checked in a browser, except reject and restore (covered by tests).
+- [ ] Export and import rules and their exceptions. They hold archive text, so treat them like notes.
+- [ ] Search every content once per rules page. Fine for thousands of files; add a text index if it gets slow.
 - [ ] Classify non-source content too, as needed by M4.
 - [ ] Preview formats without support today: TGA, IFF/LBM, and possibly module music.
 
@@ -48,6 +61,7 @@ Generate repositories from the catalog, so they can be rebuilt at any time (ADR-
 - [ ] Support both layouts: one repository per project, or a monorepo. Decide after comparing real output.
 - [ ] Applications reference the library version they were found with.
 - [ ] Exclude sensitive content and anything damaged.
+- [ ] Mark commits with estimated dates, and do not present them as exact (ADR-0010).
 
 ## M4 Curated folder structure
 

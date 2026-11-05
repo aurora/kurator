@@ -37,7 +37,9 @@ tr.selected, tr.selected:hover { background: var(--add); }
 @media (min-width: 1001px) and (max-width: 1500px) {
   .wide-only { display: none; }
   .split { grid-template-columns: minmax(0, 1fr) minmax(0, 36%); }
-  .split-list th, .split-list td { padding-left: 7px; padding-right: 7px; }
+  .split-list th, .split-list td { padding-left: 5px; padding-right: 5px; }
+  .split-list td.acts button { padding: 2px 5px; font-size: 13px; }
+  .split-list .chip { padding: 0 5px; font-size: 11px; }
 }
 h1 { font-size: 22px; margin: 4px 0 12px; }
 h2 { font-size: 15px; margin: 24px 0 8px; }
@@ -72,6 +74,18 @@ form.inline { display: inline; margin: 0; }
 .decide { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .decide input[type=text] { flex: 1 1 220px; min-width: 160px; }
 .filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+.when { display: inline-flex; gap: 12px; flex-wrap: wrap; font-size: 13px; }
+.when a.on { font-weight: 600; }
+.nowrap { white-space: nowrap; }
+.years { display: flex; gap: 2px; margin: 0 0 14px; max-width: 900px; }
+.year { flex: 1 1 0; min-width: 14px; max-width: 40px; display: block; text-decoration: none; border-radius: 4px; padding: 3px 1px 1px; color: var(--muted); }
+.year:hover { background: var(--line); }
+.year-on { background: var(--line); color: var(--text); font-weight: 600; }
+.year-track { display: flex; align-items: flex-end; justify-content: center; height: 42px; border-bottom: 1px solid var(--line); }
+.year-mark { display: block; width: min(100%, 12px); background: var(--accent); border-radius: 4px 4px 0 0; }
+.year-label { display: block; text-align: center; font-size: 10px; line-height: 1.5; }
+.h0 { height: 0; } .h1 { height: 4px; } .h2 { height: 8px; } .h3 { height: 12px; } .h4 { height: 16px; } .h5 { height: 20px; }
+.h6 { height: 25px; } .h7 { height: 29px; } .h8 { height: 33px; } .h9 { height: 37px; } .h10 { height: 42px; }
 pre.file, pre.diff { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; overflow: auto; max-height: 72vh; font: 13px/1.4 var(--mono); margin: 0; }
 pre.diff { padding: 0; }
 pre.diff span { display: block; padding: 0 12px; white-space: pre; min-width: max-content; }
@@ -89,3 +103,20 @@ li.own { color: var(--own); } li.group { color: var(--group); } li.other { color
 .f0{color:#000}.f1{color:#0000aa}.f2{color:#00aa00}.f3{color:#00aaaa}.f4{color:#aa0000}.f5{color:#aa00aa}.f6{color:#aa5500}.f7{color:#aaaaaa}
 .f8{color:#555}.f9{color:#5555ff}.f10{color:#55ff55}.f11{color:#55ffff}.f12{color:#ff5555}.f13{color:#ff55ff}.f14{color:#ffff55}.f15{color:#fff}
 .b0{background:#000}.b1{background:#0000aa}.b2{background:#00aa00}.b3{background:#00aaaa}.b4{background:#aa0000}.b5{background:#aa00aa}.b6{background:#aa5500}.b7{background:#aaaaaa}
+
+mark.note { color: inherit; border-radius: 2px; background: color-mix(in srgb, var(--accent) 28%, transparent); }
+mark.note-owner { background: color-mix(in srgb, var(--own) 30%, transparent); }
+mark.note-author { background: color-mix(in srgb, var(--likely) 30%, transparent); }
+mark.note-year { background: color-mix(in srgb, var(--group) 32%, transparent); }
+mark.note-licence { background: color-mix(in srgb, var(--third) 30%, transparent); }
+mark.note-origin { background: color-mix(in srgb, var(--conflict) 24%, transparent); }
+.mark-form { padding: 8px 10px; }
+.mark-form p { margin: 0 0 6px; overflow-wrap: anywhere; }
+.mark-form button:disabled { opacity: .5; cursor: default; }
+ul.notes { list-style: none; padding: 0; margin: 0 0 12px; }
+ul.notes li { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; overflow-wrap: anywhere; }
+ul.notes form.inline { margin-left: auto; }
+ul.notes li a { white-space: nowrap; }
+.rule-form { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.rule-form input[name="pattern"] { flex: 1 1 22em; padding: 3px 6px; }
+td.num { text-align: right; }

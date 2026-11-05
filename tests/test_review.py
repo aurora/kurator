@@ -1,8 +1,10 @@
 import http.client
+import os
 import sys
 import tempfile
 import threading
 import unittest
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -11,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from kurator.classify import classify
 from kurator.config import Config
 from kurator.db import connect
+from kurator.annotations import annotations_of
 from kurator.decisions import export_decisions, import_decisions
 from kurator.preview import ansi_mode, pcx_to_png, render_ansi, render_textmode
 from kurator.review import create_server
@@ -74,7 +77,7 @@ class ReviewCase(unittest.TestCase):
             headers["Sec-Fetch-Site"] = fetch_site
         body = None
         if form is not None:
-            body = urlencode(form)
+            body = urlencode(form, doseq=True)
             headers["Content-Type"] = "application/x-www-form-urlencoded"
             if origin == "auto":
                 headers["Origin"] = f"http://{host}"
@@ -186,7 +189,7 @@ class ReviewCase(unittest.TestCase):
 
     def test_source_with_escape_codes_is_shown_as_text(self):
         page = self.get(f"/blob?h={self.hash_of('C/CODES.PAS')}")
-        self.assertIn('<pre class="file">', page)
+        self.assertIn('<pre class="file" data-hash=', page)
         self.assertNotIn('<pre class="ansi">', page)
         self.assertIn("PROGRAM CODES;", page)
 
@@ -203,6 +206,107 @@ class ReviewCase(unittest.TestCase):
         page = self.get(f"/blob?h={self.hash_of('C/A-SCREEN.BIN')}")
         self.assertIn('<pre class="ansi">', page)
         self.assertIn("<h1>A-SCREEN.BIN", page)
+
+    def set_mtime(self, rel, year):
+        """Only for tests: changes a source file's date and rebuilds the catalog from it."""
+        stamp = datetime(year, 6, 15, 12, 0).timestamp()
+        os.utime(self.tmp / "src" / rel, (stamp, stamp))
+
+    def rescan(self):
+        conn = connect(self.ws)
+        scan_source(conn, self.ws, "t", self.tmp / "src", log=QUIET)
+        process_all(conn, self.ws, CONFIG, log=QUIET)
+        classify(conn, self.ws, CONFIG, log=QUIET)
+        conn.close()
+
+    def member_date(self, name):
+        conn = connect(self.ws)
+        try:
+            return conn.execute(
+                """SELECT m.best_date, m.date_ok, m.date_source FROM family_member m JOIN location l ON l.hash=m.hash
+                   WHERE l.logical_path=?""",
+                (name,),
+            ).fetchone()
+        finally:
+            conn.close()
+
+    def test_notice_year_is_a_marked_fallback_without_timestamp(self):
+        self.set_mtime("C/FOREIGN.PAS", 1980)
+        self.rescan()
+        row = self.member_date("C/FOREIGN.PAS")
+        self.assertEqual((row["best_date"][:4], row["date_ok"], row["date_source"]), ("1990", 1, "notice"))
+        page = self.get(f"/family?h={self.hash_of('C/FOREIGN.PAS')}")
+        self.assertIn("~1990", page)
+        self.assertIn("from notice", page)
+
+    def test_timestamp_wins_over_notice_year(self):
+        self.set_mtime("C/FOREIGN.PAS", 1995)
+        self.rescan()
+        row = self.member_date("C/FOREIGN.PAS")
+        self.assertEqual((row["best_date"][:4], row["date_source"]), ("1995", "file"))
+
+    def test_manual_date_wins_over_everything(self):
+        self.set_mtime("C/FOREIGN.PAS", 1980)
+        self.rescan()
+        digest = self.hash_of("C/FOREIGN.PAS")
+        self.request("POST", "/date", {"h": digest, "date": "1993-02-01"})
+        row = self.member_date("C/FOREIGN.PAS")
+        self.assertEqual((row["best_date"][:4], row["date_source"]), ("1993", "manual"))
+
+    def test_without_any_hint_a_version_stays_undated(self):
+        self.set_mtime("D/NOHINT.PAS", 1980)
+        self.rescan()
+        row = self.member_date("D/NOHINT.PAS")
+        self.assertEqual((row["date_ok"], row["date_source"]), (0, "none"))
+        self.assertIn("NOHINT", self.get("/?tab=all&when=undated"))
+
+    def test_estimated_version_sorts_after_exact_dates_of_its_year(self):
+        exact = "\r\n".join(["PROGRAM SAMEYEAR;", "{ line a }", "{ line b }", "{ line c }", "BEGIN", "END."])
+        noted = "\r\n".join(["PROGRAM SAMEYEAR;", "{ (c) 1995 by Jane Doe }", "{ line a }", "{ line b }", "{ line c }", "BEGIN", "END."])
+        (self.tmp / "src" / "C" / "E1.PAS").write_text(noted)
+        (self.tmp / "src" / "C" / "E2.PAS").write_text(exact)
+        self.set_mtime("C/E1.PAS", 1980)
+        self.set_mtime("C/E2.PAS", 1995)
+        self.rescan()
+        conn = connect(self.ws)
+        try:
+            order = [r["date_source"] for r in conn.execute(
+                """SELECT m.date_source FROM family f JOIN family_member m ON m.family_id=f.id
+                   WHERE f.name='SAMEYEAR' ORDER BY m.seq"""
+            )]
+        finally:
+            conn.close()
+        self.assertEqual(order, ["file", "notice"])
+
+    def test_review_list_filters_by_year_and_keeps_the_filter(self):
+        self.set_mtime("C/FOREIGN.PAS", 1991)
+        self.rescan()
+        page = self.get("/?tab=all&from=1991&to=1991")
+        self.assertIn("FOREIGN", page)
+        self.assertNotIn(">LIB<", page)
+        self.assertIn("from=1991", page.split('class="tabs"')[1].split("</div>")[0])
+        self.assertIn('class="year', page)
+
+    def test_review_list_filters_several_years(self):
+        self.set_mtime("A/LIB.PAS", 1994)
+        self.set_mtime("B/LIB.PAS", 1996)
+        self.rescan()
+        page = self.get("/?tab=all&when=several")
+        self.assertIn(">LIB<", page)
+        self.assertIn("1994–96", page)
+        self.assertNotIn("FOREIGN", page)
+
+    def test_files_can_be_filtered_by_year(self):
+        self.set_mtime("C/PAGE.HTM", 1992)
+        self.rescan()
+        page = self.get("/browse?from=1992&to=1992")
+        self.assertIn("PAGE.HTM", page)
+        self.assertNotIn("LIB.PAS", page)
+        self.assertIn('class="year', self.get("/browse"))
+
+    def test_nonsense_year_filter_is_ignored(self):
+        self.assertIn("LIB", self.get("/?tab=all&from=<script>&when=evil"))
+        self.assertNotIn("<script>", self.get("/?tab=all&from=<script>&when=evil").split("</head>")[1])
 
     def test_lists_offer_a_preview_pane(self):
         digest = self.hash_of("A/LIB.PAS")
@@ -309,11 +413,328 @@ class ReviewCase(unittest.TestCase):
         conn = connect(fresh)
         scan_source(conn, fresh, "t", self.tmp / "src", log=QUIET)
         process_all(conn, fresh, CONFIG, log=QUIET)
-        import_decisions(conn, target)
+        import_decisions(conn, target, fresh)
         classify(conn, fresh, CONFIG, log=QUIET)
         row = conn.execute("SELECT authorship, proposal FROM blob WHERE hash=?", (digest,)).fetchone()
         conn.close()
         self.assertEqual((row["authorship"], row["proposal"]), ("group", "likely_own"))
+
+
+    # ---- Annotations (ADR-0011) ----
+
+    def text_of(self, digest):
+        from kurator.preview import decode_text
+        from kurator.scan import blob_path
+
+        return decode_text(blob_path(self.ws, digest).read_bytes())
+
+    def annotate(self, digest, phrase, meaning="owner", **extra):
+        text = self.text_of(digest)
+        start = text.index(phrase)
+        form = {"h": digest, "start": start, "end": start + len(phrase), "meaning": meaning, "back": "/"}
+        return self.request("POST", "/annotate", {**form, **extra})
+
+    def stored_annotations(self, digest):
+        conn = connect(self.ws)
+        try:
+            return [dict(r) for r in annotations_of(conn, digest)]
+        finally:
+            conn.close()
+
+    def test_text_preview_offers_marking(self):
+        digest = self.hash_of("A/LIB.PAS")
+        for page in (self.get(f"/blob?h={digest}"), self.get(f"/preview?h={digest}")):
+            self.assertIn(f'<pre class="file" data-hash="{digest}">', page)
+            self.assertIn('action="/annotate"', page)
+            for meaning in ("owner", "author", "year", "licence", "origin"):
+                self.assertIn(f'<option value="{meaning}">', page)
+
+    def test_formats_without_plain_text_offer_no_marking(self):
+        for name in ("C/ART.ANS", "C/A-SCREEN.BIN"):
+            self.assertNotIn("/annotate", self.get(f"/preview?h={self.hash_of(name)}"), name)
+
+    def test_marking_is_stored_and_highlighted(self):
+        digest = self.hash_of("A/LIB.PAS")
+        response, _ = self.annotate(digest, "Jane Doe", "author")
+        self.assertEqual(response.status, 303)
+        (row,) = self.stored_annotations(digest)
+        self.assertEqual((row["text"], row["meaning"]), ("Jane Doe", "author"))
+        page = self.get(f"/blob?h={digest}")
+        self.assertIn("Jane Doe</mark>", page)
+        self.assertIn('class="note note-author"', page)
+        self.assertIn(f'action="/unannotate"', page)
+
+    def test_highlighting_keeps_the_text_intact_with_overlaps(self):
+        import re
+        from html import unescape
+
+        digest = self.hash_of("A/LIB.PAS")
+        self.annotate(digest, "(c) 1995 by Jane Doe", "origin")
+        self.annotate(digest, "1995", "year")
+        self.annotate(digest, "by Jane", "author")
+        page = self.get(f"/preview?h={digest}")
+        body = re.search(r'<pre class="file"[^>]*>(.*?)</pre>', page, re.S).group(1)
+        self.assertEqual(unescape(re.sub(r"</?mark[^>]*>", "", body)), self.text_of(digest))
+
+    def test_marking_rejects_bad_input_and_saves_nothing(self):
+        digest = self.hash_of("A/LIB.PAS")
+        size = len(self.text_of(digest))
+        for form in (
+            {"start": 5, "end": 5}, {"start": 8, "end": 4}, {"start": -1, "end": 3}, {"start": 0, "end": size + 1},
+            {"start": "x", "end": 3}, {"start": 0, "end": 3, "meaning": "colour"},
+        ):
+            base = {"h": digest, "start": 0, "end": 3, "meaning": "owner", "back": "/"}
+            response, _ = self.request("POST", "/annotate", {**base, **form})
+            self.assertEqual(response.status, 400, form)
+        self.assertEqual(self.stored_annotations(digest), [])
+
+    def test_marking_needs_same_origin(self):
+        digest = self.hash_of("A/LIB.PAS")
+        form = {"h": digest, "start": 0, "end": 3, "meaning": "owner", "back": "/"}
+        self.assertEqual(self.request("POST", "/annotate", form, origin="http://evil.example")[0].status, 403)
+        self.assertEqual(self.request("POST", "/annotate", form, fetch_site="cross-site")[0].status, 403)
+        self.assertEqual(self.stored_annotations(digest), [])
+
+    def test_marked_text_is_escaped(self):
+        digest = self.hash_of("C/XSS.PAS")
+        self.annotate(digest, "<script>alert(1)</script>", "origin")
+        self.annotate(digest, "<img src=x onerror=alert(2)>", "author")
+        for page in (self.get(f"/blob?h={digest}"), self.get(f"/preview?h={digest}")):
+            self.assertNotIn("<script>alert", page)
+            self.assertNotIn("<img src=x", page)
+            self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", page)
+
+    def test_marking_can_be_removed_but_only_for_its_own_content(self):
+        digest, other = self.hash_of("A/LIB.PAS"), self.hash_of("A/HELPER.PAS")
+        self.annotate(digest, "Jane Doe", "author")
+        (row,) = self.stored_annotations(digest)
+        self.request("POST", "/unannotate", {"h": other, "id": row["id"], "back": "/"})
+        self.assertEqual(len(self.stored_annotations(digest)), 1)
+        response, _ = self.request("POST", "/unannotate", {"h": digest, "id": row["id"], "back": "/"})
+        self.assertEqual(response.status, 303)
+        self.assertEqual(self.stored_annotations(digest), [])
+
+    def test_markings_travel_through_export_and_import_without_their_text(self):
+        digest = self.hash_of("A/LIB.PAS")
+        self.annotate(digest, "(c) 1995", "author")
+        self.annotate(digest, "1995", "year")
+        target = self.tmp / "decisions.json"
+        conn = connect(self.ws)
+        export_decisions(conn, target)
+        conn.close()
+        self.assertNotIn("(c) 1995", target.read_text(encoding="utf-8"))
+
+        fresh = self.tmp / "ws2"
+        conn = connect(fresh)
+        scan_source(conn, fresh, "t", self.tmp / "src", log=QUIET)
+        process_all(conn, fresh, CONFIG, log=QUIET)
+        self.assertEqual(import_decisions(conn, target, fresh), (2, 0))
+        classify(conn, fresh, CONFIG, log=QUIET)
+        proposal = conn.execute("SELECT proposal FROM blob WHERE hash=?", (digest,)).fetchone()["proposal"]
+        source = conn.execute("SELECT date_source FROM family_member WHERE hash=?", (digest,)).fetchone()["date_source"]
+        conn.close()
+        self.assertEqual((proposal, source), ("third_party", "marked"))
+
+    def test_import_before_scanning_reports_what_it_skipped(self):
+        digest = self.hash_of("A/LIB.PAS")
+        self.annotate(digest, "1995", "year")
+        target = self.tmp / "decisions.json"
+        conn = connect(self.ws)
+        export_decisions(conn, target)
+        conn.close()
+        empty = self.tmp / "ws3"
+        conn = connect(empty)
+        self.assertEqual(import_decisions(conn, target, empty), (0, 1))
+        conn.close()
+
+    def test_markings_survive_recalculation(self):
+        digest = self.hash_of("A/LIB.PAS")
+        self.annotate(digest, "Jane Doe", "author")
+        conn = connect(self.ws)
+        classify(conn, self.ws, CONFIG, log=QUIET)
+        conn.close()
+        self.assertEqual(len(self.stored_annotations(digest)), 1)
+
+    def test_author_marking_proposes_authorship_and_beats_the_heuristic(self):
+        digest = self.hash_of("A/LIB.PAS")
+        self.assertEqual(self.authorship(digest)["proposal"], "own")
+        self.annotate(digest, "(c) 1995", "author")
+        self.assertEqual(self.authorship(digest)["proposal"], "third_party")
+        conn = connect(self.ws)
+        classify(conn, self.ws, CONFIG, log=QUIET)
+        conn.close()
+        self.assertEqual(self.authorship(digest)["proposal"], "third_party")
+        (row,) = self.stored_annotations(digest)
+        self.request("POST", "/unannotate", {"h": digest, "id": row["id"], "back": "/"})
+        self.assertEqual(self.authorship(digest)["proposal"], "own")
+
+    def test_owner_marking_in_a_file_without_notice_proposes_authorship(self):
+        digest = self.hash_of("A/HELPER.PAS")
+        self.assertEqual(self.authorship(digest)["proposal"], "likely_own")
+        self.annotate(digest, "no hint here", "owner")
+        self.assertEqual(self.authorship(digest)["proposal"], "third_party")
+        (row,) = self.stored_annotations(digest)
+        self.request("POST", "/unannotate", {"h": digest, "id": row["id"], "back": "/"})
+        self.assertEqual(self.authorship(digest)["proposal"], "likely_own")
+
+    def test_marking_never_overrides_a_human_decision(self):
+        digest = self.hash_of("A/LIB.PAS")
+        self.request("POST", "/decide", {"h": digest, "scope": "one", "value": "group", "back": "/"})
+        self.annotate(digest, "(c) 1995", "author")
+        row = self.authorship(digest)
+        self.assertEqual((row["authorship"], row["proposal"]), ("group", "third_party"))
+
+    def test_origin_marking_does_not_change_authorship(self):
+        digest = self.hash_of("A/LIB.PAS")
+        self.annotate(digest, "(c) 1995", "origin")
+        self.assertEqual(self.authorship(digest)["proposal"], "own")
+
+    def family_date(self, digest):
+        conn = connect(self.ws)
+        try:
+            row = conn.execute("SELECT best_date, date_source FROM family_member WHERE hash=?", (digest,)).fetchone()
+            return row["best_date"][:4], row["date_source"]
+        finally:
+            conn.close()
+
+    def test_year_marking_dates_the_version(self):
+        digest = self.hash_of("A/LIB.PAS")
+        self.assertEqual(self.family_date(digest)[1], "file")
+        self.annotate(digest, "1995", "year")
+        self.assertEqual(self.family_date(digest), ("1995", "marked"))
+        self.assertIn("~1995 marked", self.get(f"/family?h={digest}"))
+        conn = connect(self.ws)
+        classify(conn, self.ws, CONFIG, log=QUIET)
+        conn.close()
+        self.assertEqual(self.family_date(digest), ("1995", "marked"))
+        (row,) = self.stored_annotations(digest)
+        self.request("POST", "/unannotate", {"h": digest, "id": row["id"], "back": "/"})
+        self.assertEqual(self.family_date(digest)[1], "file")
+
+    def test_year_marking_loses_against_a_date_set_by_hand(self):
+        digest = self.hash_of("A/LIB.PAS")
+        self.request("POST", "/date", {"h": digest, "date": "1996-03-04"})
+        self.annotate(digest, "1995", "year")
+        self.assertEqual(self.family_date(digest), ("1996", "manual"))
+
+    def test_year_marking_without_a_year_is_rejected(self):
+        digest = self.hash_of("A/LIB.PAS")
+        self.assertEqual(self.annotate(digest, "Jane Doe", "year")[0].status, 400)
+        self.assertEqual(self.stored_annotations(digest), [])
+
+    # ---- Rules from markings (ADR-0012) ----
+
+    def make_rule(self, pattern="(c) <n> by", meaning="licence"):
+        response, _ = self.request("POST", "/rule-create", {"pattern": pattern, "meaning": meaning})
+        self.assertEqual(response.status, 303)
+        return int(response.getheader("Location").split("id=")[1])
+
+    def rule_hit_hashes(self, rule_id):
+        import re
+
+        return re.findall(r'name="h" value="([0-9a-f]{64})"', self.get(f"/rule?id={rule_id}"))
+
+    def test_rule_dialog_derives_a_pattern_and_counts_hits(self):
+        self.annotate(self.hash_of("C/FOREIGN.PAS"), "(c) 1990 by", "licence")
+        (note,) = self.stored_annotations(self.hash_of("C/FOREIGN.PAS"))
+        page = self.get(f"/rule-new?a={note['id']}&n=1")
+        self.assertIn('value="(c) &lt;n&gt; by"', page)
+        self.assertIn('<span class="mono">&lt;n&gt;</span> matches any number', page)
+        self.assertIn("3 contents", page)
+        self.assertIn("A/LIB.PAS", page)
+        self.assertIn('value="(c) 1990 by"', self.get(f"/rule-new?a={note['id']}"))
+        self.assertEqual(self.request("GET", "/rule-new?a=99999")[0].status, 400)
+
+    def test_rule_dialog_previews_an_edited_pattern(self):
+        self.annotate(self.hash_of("C/FOREIGN.PAS"), "(c) 1990 by", "licence")
+        (note,) = self.stored_annotations(self.hash_of("C/FOREIGN.PAS"))
+        page = self.get(f"/rule-new?a={note['id']}&pattern=Jane+Doe&meaning=author")
+        self.assertIn("2 contents", page)
+        self.assertIn("at least", self.get(f"/rule-new?a={note['id']}&pattern=ab"))
+
+    def test_rule_lists_pending_hits_escaped(self):
+        rule_id = self.make_rule()
+        page = self.get(f"/rule?id={rule_id}")
+        self.assertIn("LIB.PAS", page)
+        self.assertIn("&lt;img src=x onerror=alert(2)&gt;", page)
+        self.assertNotIn("<img src=x", page)
+        self.assertEqual(len(self.rule_hit_hashes(rule_id)), 4)
+        self.assertIn("(c) &lt;n&gt; by", self.get("/rules"))
+
+    def test_confirming_creates_markings_for_the_chosen_contents_only(self):
+        rule_id = self.make_rule()
+        first, second = self.hash_of("A/LIB.PAS"), self.hash_of("C/FOREIGN.PAS")
+        response, _ = self.request("POST", "/rule-confirm", [("id", rule_id), ("h", first), ("h", second)])
+        self.assertEqual(response.status, 303)
+        self.assertEqual([n["text"] for n in self.stored_annotations(first)], ["(c) 1995 by"])
+        self.assertEqual([n["text"] for n in self.stored_annotations(second)], ["(c) 1990 by"])
+        self.assertEqual(self.stored_annotations(self.hash_of("B/LIB.PAS")), [])
+        self.assertEqual(len(self.rule_hit_hashes(rule_id)), 2)
+
+    def test_rejecting_hides_a_hit_until_restored(self):
+        rule_id = self.make_rule()
+        digest = self.hash_of("A/LIB.PAS")
+        self.request("POST", "/rule-reject", [("id", rule_id), ("h", digest)])
+        self.assertNotIn(digest, self.rule_hit_hashes(rule_id))
+        self.assertEqual(self.stored_annotations(digest), [])
+        self.request("POST", "/rule-restore", {"id": rule_id})
+        self.assertIn(digest, self.rule_hit_hashes(rule_id))
+
+    def test_deleting_a_rule(self):
+        rule_id = self.make_rule()
+        self.request("POST", "/rule-delete", {"id": rule_id})
+        self.assertEqual(self.request("GET", f"/rule?id={rule_id}")[0].status, 400)
+
+    def test_confirmed_author_markings_feed_authorship(self):
+        rule_id = self.make_rule("(c) <n> by", "author")
+        digest = self.hash_of("A/LIB.PAS")
+        self.assertEqual(self.authorship(digest)["proposal"], "own")
+        self.request("POST", "/rule-confirm", [("id", rule_id), ("h", digest)])
+        self.assertEqual(self.authorship(digest)["proposal"], "third_party")
+
+    def test_confirmed_year_markings_date_the_versions(self):
+        rule_id = self.make_rule("(c) <n> by", "year")
+        first, second = self.hash_of("A/LIB.PAS"), self.hash_of("B/LIB.PAS")
+        self.request("POST", "/rule-confirm", [("id", rule_id), ("h", first), ("h", second)])
+        self.assertEqual(self.family_date(first), ("1995", "marked"))
+        self.assertEqual(self.family_date(second), ("1995", "marked"))
+
+    def test_conflicting_rules_are_listed_apart(self):
+        self.make_rule("(c) <n> by Jane Doe", "author")
+        self.make_rule("(c) <n> by", "owner")
+        page = self.get("/rules")
+        self.assertIn("Conflicts", page)
+        self.assertIn("LIB.PAS", page.split("Conflicts")[1])
+
+    def test_rule_input_is_checked(self):
+        self.assertEqual(self.request("POST", "/rule-create", {"pattern": "ab", "meaning": "owner"})[0].status, 400)
+        self.assertEqual(self.request("POST", "/rule-create", {"pattern": "Borland", "meaning": "colour"})[0].status, 400)
+        rule_id = self.make_rule()
+        self.assertEqual(self.request("POST", "/rule-confirm", [("id", 9999), ("h", "a" * 64)])[0].status, 400)
+        self.assertEqual(self.request("POST", "/rule-confirm", [("id", rule_id), ("h", "nonsense")])[0].status, 400)
+        self.assertEqual(self.request("POST", "/rule-confirm", [("id", "x"), ("h", "a" * 64)])[0].status, 400)
+
+    def test_rule_actions_need_same_origin(self):
+        rule_id = self.make_rule()
+        digest = self.hash_of("A/LIB.PAS")
+        form = [("id", rule_id), ("h", digest)]
+        self.assertEqual(self.request("POST", "/rule-confirm", form, origin="http://evil.example")[0].status, 403)
+        self.assertEqual(self.request("POST", "/rule-delete", {"id": rule_id}, fetch_site="cross-site")[0].status, 403)
+        self.assertEqual(self.stored_annotations(digest), [])
+
+    def test_markings_offer_a_rule(self):
+        digest = self.hash_of("A/LIB.PAS")
+        self.annotate(digest, "(c) 1995", "licence")
+        (note,) = self.stored_annotations(digest)
+        self.assertIn(f"/rule-new?a={note['id']}", self.get(f"/blob?h={digest}"))
+        self.assertIn('href="/rules"', self.get("/"))
+
+    def test_rules_survive_recalculation(self):
+        rule_id = self.make_rule()
+        conn = connect(self.ws)
+        classify(conn, self.ws, CONFIG, log=QUIET)
+        conn.close()
+        self.assertEqual(len(self.rule_hit_hashes(rule_id)), 4)
 
 
 class PreviewFormats(unittest.TestCase):

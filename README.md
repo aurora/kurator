@@ -71,6 +71,9 @@ bin/kurator review
 
 Lists show a preview next to them on wide screens. Click a row or use `j` and `k` to move.
 
+Use the year bar and filters above a list to narrow it by period, or to find files without a date and
+lineages spanning several years. A `~` marks years estimated from notices in the source.
+
 Review shortcuts: `o` own, `s` shared, `t` third-party, `n` next open lineage.
 
 **Privacy:** `workspace/` contains all unpacked content, including private files, and must not be

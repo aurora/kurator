@@ -10,6 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .config import Config
+from .dating import estimate_year, marked_year
 from .db import DERIVED_TABLES
 from .decisions import apply_decisions
 from .pascal import looks_like_pascal, parse_pascal
@@ -43,6 +44,7 @@ _MARK = re.compile(
     re.I,
 )
 _HEADER_LINES = 30
+ESTIMATES = ('notice', 'marked')  # dates that know only their year
 # The proposal always changes, the effective value only if no human has decided.
 _SET_LIKELY_OWN = (
     "proposal='likely_own', "
@@ -99,6 +101,7 @@ def _exclude_damaged(conn: sqlite3.Connection) -> int:
     only_damaged = "SELECT hash FROM location GROUP BY hash HAVING SUM(damage IS NULL)=0"
     conn.execute(f"DELETE FROM pascal_module WHERE hash IN ({only_damaged})")
     conn.execute(f"DELETE FROM mark WHERE hash IN ({only_damaged})")
+    conn.execute(f"DELETE FROM text_year WHERE hash IN ({only_damaged})")
     return conn.execute(
         f"UPDATE blob SET kind='damaged', language=NULL, authorship=NULL WHERE hash IN ({only_damaged})"
     ).rowcount
@@ -140,6 +143,46 @@ def _owner_of(line: str, own: re.Pattern | None, group: re.Pattern | None) -> st
     if group and group.search(line):
         return "group"
     return "other"
+
+
+def authorship_from_owners(owners: set[str]) -> str | None:
+    if "own" in owners:
+        return "own"
+    if "group" in owners:
+        return "group"
+    if "other" in owners:
+        return "third_party"
+    return None
+
+
+def annotated_owners(conn: sqlite3.Connection, digest: str, own: re.Pattern | None, group: re.Pattern | None) -> set[str]:
+    """Owners named in the markings of a human. They replace what the heuristic found in the same file."""
+    rows = conn.execute("SELECT text FROM annotation WHERE hash=? AND meaning IN ('owner','author')", (digest,))
+    return {_owner_of(row["text"], own, group) for row in rows}
+
+
+def text_authorship(text: str, config: Config) -> str | None:
+    """The authorship that a text naming an owner or author proposes."""
+    owner = _owner_of(text, _identity_regex(config.names), _identity_regex(config.groups))
+    return authorship_from_owners({owner})
+
+
+def apply_annotation_authorship(conn: sqlite3.Connection, digests: list[str], config: Config) -> None:
+    """After markings changed: update the proposals of these contents without a full classify run."""
+    own, group = _identity_regex(config.names), _identity_regex(config.groups)
+    for digest in digests:
+        owners = annotated_owners(conn, digest, own, group)
+        if not owners:
+            owners = {r["owner"] for r in conn.execute("SELECT DISTINCT owner FROM mark WHERE hash=?", (digest,))}
+        proposal = authorship_from_owners(owners)
+        conn.execute(
+            """UPDATE blob SET proposal=?,
+                   authorship=COALESCE((SELECT d.authorship FROM decision d WHERE d.hash=blob.hash), ?)
+               WHERE hash=? AND kind<>'damaged'""",
+            (proposal, proposal, digest),
+        )
+    _propagate_authorship(conn)
+    _spread_family_authorship(conn)
 
 
 def _is_text(data: bytes, mime: str | None) -> bool:
@@ -214,12 +257,11 @@ def _analyze_blobs(conn: sqlite3.Connection, workspace: Path, config: Config, lo
                 if len(marks) >= 20:
                     break
             conn.executemany("INSERT INTO mark VALUES (?,?,?,?)", marks)
-            if "own" in owners:
-                authorship = "own"
-            elif "group" in owners:
-                authorship = "group"
-            elif "other" in owners:
-                authorship = "third_party"
+            authorship = authorship_from_owners(annotated_owners(conn, digest, own, group) or owners)
+            if kind == "source":
+                estimated = estimate_year(text)
+                if estimated:
+                    conn.execute("INSERT INTO text_year VALUES (?,?,?)", (digest, *estimated))
             if language == "pascal":
                 info = parse_pascal(text)
                 conn.execute(
@@ -283,15 +325,28 @@ def _lineages(workspace: Path, hashes: list[str]) -> list[list[str]]:
     return sorted(groups.values(), key=len, reverse=True)
 
 
-def _best_date(conn: sqlite3.Connection, digest: str) -> tuple[str | None, bool]:
+def _best_date(conn: sqlite3.Connection, digest: str) -> tuple[str | None, bool, str]:
+    """Returns date, whether it is usable, and its source: manual, marked, file, notice or none."""
     chosen = conn.execute("SELECT date FROM version_date WHERE hash=?", (digest,)).fetchone()
     if chosen:
-        return chosen["date"], True
+        return chosen["date"], True, "manual"
+    years = [marked_year(r["text"]) for r in conn.execute("SELECT text FROM annotation WHERE hash=? AND meaning='year'", (digest,))]
+    if any(years):
+        return f"{max(y for y in years if y)}-01-01T00:00:00", True, "marked"
     rows = conn.execute("SELECT mtime, date_ok FROM location WHERE hash=?", (digest,)).fetchall()
     good = Counter(r["mtime"] for r in rows if r["date_ok"])
     if good:
-        return good.most_common(1)[0][0], True
-    return (rows[0]["mtime"] if rows else None), False
+        return good.most_common(1)[0][0], True, "file"
+    noted = conn.execute("SELECT year FROM text_year WHERE hash=?", (digest,)).fetchone()
+    if noted:
+        return f"{noted['year']}-01-01T00:00:00", True, "notice"
+    return (rows[0]["mtime"] if rows else None), False, "none"
+
+
+def _version_order(item: tuple[str, str | None, bool, str]) -> tuple:
+    """An estimate knows only its year, and a notice is often older than its file: exact dates of that year go first."""
+    digest, date, usable, source = item
+    return not usable, (date or "")[:4], source in ESTIMATES, date or "", digest
 
 
 def build_families(conn: sqlite3.Connection, workspace: Path) -> int:
@@ -330,10 +385,10 @@ def _build_group(conn: sqlite3.Connection, workspace: Path, name: str, language:
             "INSERT INTO family(name, lineage, language) VALUES (?,?,?)", (name, lineage, language)
         ).lastrowid
         dated = [(digest, *_best_date(conn, digest)) for digest in members]
-        dated.sort(key=lambda item: (not item[2], item[1] or "", item[0]))
+        dated.sort(key=_version_order)
         conn.executemany(
-            "INSERT INTO family_member VALUES (?,?,?,?,?)",
-            [(family_id, d, seq, date, int(ok)) for seq, (d, date, ok) in enumerate(dated, 1)],
+            "INSERT INTO family_member VALUES (?,?,?,?,?,?)",
+            [(family_id, d, seq, date, int(ok), source) for seq, (d, date, ok, source) in enumerate(dated, 1)],
         )
     return len(groups)
 

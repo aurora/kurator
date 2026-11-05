@@ -10,6 +10,10 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
+from .annotations import export_annotations, import_annotations
+from .preview import decode_text
+from .scan import blob_path
+
 AUTHORSHIP_VALUES = ("own", "group", "third_party")
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -58,12 +62,14 @@ def export_decisions(conn: sqlite3.Connection, target: Path) -> int:
         "authorship": [dict(r) for r in conn.execute("SELECT * FROM decision ORDER BY hash")],
         "version_dates": [dict(r) for r in conn.execute("SELECT * FROM version_date ORDER BY hash")],
         "lineage_pins": [dict(r) for r in conn.execute("SELECT * FROM lineage_pin ORDER BY hash")],
+        "annotations": export_annotations(conn),
     }
     target.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     return sum(len(v) for v in data.values())
 
 
-def import_decisions(conn: sqlite3.Connection, source: Path) -> int:
+def import_decisions(conn: sqlite3.Connection, source: Path, workspace: Path) -> tuple[int, int]:
+    """Returns (entries taken over, markings skipped). The workspace supplies the text of the markings."""
     data = json.loads(source.read_text(encoding="utf-8"))
     for row in data.get("authorship", []):
         if row["authorship"] in AUTHORSHIP_VALUES:
@@ -75,4 +81,11 @@ def import_decisions(conn: sqlite3.Connection, source: Path) -> int:
         conn.execute("INSERT OR REPLACE INTO version_date VALUES (?,?)", (row["hash"], row["date"]))
     for row in data.get("lineage_pins", []):
         conn.execute("INSERT OR REPLACE INTO lineage_pin VALUES (?,?)", (row["hash"], row["label"]))
-    return sum(len(v) for v in data.values())
+    imported, skipped = import_annotations(conn, data.get("annotations", []), lambda digest: _text_of(workspace, digest))
+    taken = sum(len(v) for key, v in data.items() if key != "annotations")
+    return taken + imported, skipped
+
+
+def _text_of(workspace: Path, digest: str) -> str | None:
+    path = blob_path(workspace, digest)
+    return decode_text(path.read_bytes()) if path.is_file() else None
