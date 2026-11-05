@@ -532,12 +532,12 @@ class App(RulePages):
             for n in notes
         )
         return (
-            f'<pre class="file" data-hash="{digest}">{_highlight(text, notes)}</pre>'
             f'<form class="mark-form card" method="post" action="/annotate">'
             f'<input type="hidden" name="h" value="{digest}"><input type="hidden" name="start"><input type="hidden" name="end">'
             f'<input type="hidden" name="back" value="{back}">'
-            '<p class="muted" data-selected>Select text above to mark evidence, such as a notice or a name.</p>'
+            '<p class="muted" data-selected>Select text below to mark evidence, such as a notice or a name.</p>'
             f'<select name="meaning">{options}</select> <button disabled>Mark selection</button></form>'
+            f'<pre class="file" data-hash="{digest}">{_highlight(text, notes)}</pre>'
             + (f'<ul class="notes">{listed}</ul>' if listed else "")
         )
 

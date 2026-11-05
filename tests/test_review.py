@@ -446,6 +446,8 @@ class ReviewCase(unittest.TestCase):
         for page in (self.get(f"/blob?h={digest}"), self.get(f"/preview?h={digest}")):
             self.assertIn(f'<pre class="file" data-hash="{digest}">', page)
             self.assertIn('action="/annotate"', page)
+            # The form comes first, so it stays in reach however long the text is.
+            self.assertLess(page.index('action="/annotate"'), page.index('<pre class="file"'))
             for meaning in ("owner", "author", "year", "licence", "origin"):
                 self.assertIn(f'<option value="{meaning}">', page)
 
