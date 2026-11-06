@@ -102,7 +102,7 @@ document.addEventListener("keydown", (event) => {
 
   // Key "a" jumps to the form: pick the meaning, then press the button.
   document.addEventListener("keydown", (event) => {
-    if (event.key !== "a" || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key.toLowerCase() !== "a" || event.ctrlKey || event.metaKey || event.altKey) return;
     if (["INPUT", "SELECT", "TEXTAREA"].includes(event.target.tagName)) return;
     const form = markForm();
     if (!form) return;
@@ -118,8 +118,9 @@ document.addEventListener("keydown", (event) => {
     if (!selection.rangeCount || selection.isCollapsed) return;
     const range = selection.getRangeAt(0);
     const pre = textOf(range.commonAncestorContainer).closest("pre.file[data-hash]");
-    const form = pre && pre.previousElementSibling;
-    if (!form || !form.classList.contains("mark-form")) return;
+    const tools = pre && pre.previousElementSibling;
+    const form = tools && tools.querySelector(".mark-form");
+    if (!form) return;
     const picked = range.toString();
     const lead = picked.length - picked.trimStart().length;
     const marked = picked.trim();

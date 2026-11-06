@@ -467,6 +467,9 @@ class ReviewCase(unittest.TestCase):
         self.assertIn("Jane Doe</mark>", page)
         self.assertIn('class="note note-author"', page)
         self.assertIn(f'action="/unannotate"', page)
+        # Form and list share one bar above the text, so both stay in view.
+        self.assertLess(page.index('class="mark-tools"'), page.index('action="/unannotate"'))
+        self.assertLess(page.index('action="/unannotate"'), page.index('<pre class="file"'))
 
     def test_highlighting_keeps_the_text_intact_with_overlaps(self):
         import re

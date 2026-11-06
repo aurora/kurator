@@ -111,16 +111,15 @@ mark.note-author { background: color-mix(in srgb, var(--likely) 30%, transparent
 mark.note-year { background: color-mix(in srgb, var(--group) 32%, transparent); }
 mark.note-licence { background: color-mix(in srgb, var(--third) 30%, transparent); }
 mark.note-origin { background: color-mix(in srgb, var(--conflict) 24%, transparent); }
-.mark-form { padding: 8px 10px; position: sticky; top: 0; z-index: 1; margin-bottom: 8px; }
-.pane .mark-form { top: -12px; }
+.mark-tools { position: sticky; top: 0; z-index: 1; background: var(--surface); padding-bottom: 6px; }
+.pane .mark-tools { top: -12px; padding-top: 12px; }
+.mark-form { padding: 8px 10px; margin-bottom: 6px; }
 .mark-form p { margin: 0 0 6px; overflow-wrap: anywhere; }
 .mark-form button:disabled { opacity: .5; cursor: default; }
-ul.notes { list-style: none; padding: 0; margin: 0 0 12px; }
+ul.notes { list-style: none; padding: 0 10px; margin: 0; max-height: 6.5em; overflow: auto; }
 ul.notes li { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; overflow-wrap: anywhere; }
 ul.notes form.inline { margin-left: auto; }
 ul.notes li a { white-space: nowrap; }
-/* In the preview pane the list stays in view below the text. */
-.pane ul.notes { position: sticky; bottom: -12px; max-height: 6.5em; overflow: auto; margin: 8px 0 0; padding: 4px 10px; background: var(--surface); border-top: 1px solid var(--line); }
 @media (prefers-reduced-motion: no-preference) {
   .mark-form.flash { animation: flash 1.2s ease-out; }
 }
