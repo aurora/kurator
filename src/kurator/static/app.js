@@ -90,6 +90,28 @@ document.addEventListener("keydown", (event) => {
     return range.toString().length;
   };
 
+  const flash = (form) => {
+    form.classList.remove("flash");
+    void form.offsetWidth; // restart the animation
+    form.classList.add("flash");
+  };
+  const markForm = () => {
+    const pane = document.getElementById("preview-pane");
+    return (pane && pane.querySelector(".mark-form")) || document.querySelector(".mark-form");
+  };
+
+  // Key "a" jumps to the form: pick the meaning, then press the button.
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "a" || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (["INPUT", "SELECT", "TEXTAREA"].includes(event.target.tagName)) return;
+    const form = markForm();
+    if (!form) return;
+    event.preventDefault();
+    form.scrollIntoView({ block: "nearest" });
+    form.elements.meaning.focus();
+    flash(form);
+  });
+
   // Leaving the text (for example to open the menu) keeps the last selection in the form.
   document.addEventListener("selectionchange", () => {
     const selection = getSelection();
@@ -106,7 +128,9 @@ document.addEventListener("keydown", (event) => {
     form.elements.start.value = start;
     form.elements.end.value = start + marked.length;
     form.querySelector("[data-selected]").textContent = `Selected: ${marked.length > 80 ? `${marked.slice(0, 80)}…` : marked}`;
-    form.querySelector("button").disabled = false;
+    const button = form.querySelector("button");
+    if (button.disabled) flash(form); // the first selection shows where to go next
+    button.disabled = false;
   });
 
   // A marking made in the preview pane returns to the list the pane belongs to.

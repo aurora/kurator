@@ -119,6 +119,12 @@ ul.notes { list-style: none; padding: 0; margin: 0 0 12px; }
 ul.notes li { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; overflow-wrap: anywhere; }
 ul.notes form.inline { margin-left: auto; }
 ul.notes li a { white-space: nowrap; }
+/* In the preview pane the list stays in view below the text. */
+.pane ul.notes { position: sticky; bottom: -12px; max-height: 6.5em; overflow: auto; margin: 8px 0 0; padding: 4px 10px; background: var(--surface); border-top: 1px solid var(--line); }
+@media (prefers-reduced-motion: no-preference) {
+  .mark-form.flash { animation: flash 1.2s ease-out; }
+}
+@keyframes flash { 0%, 40% { box-shadow: 0 0 0 3px var(--accent); border-color: var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
 .rule-form { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
 .rule-form input[name="pattern"] { flex: 1 1 22em; padding: 3px 6px; }
 td.num { text-align: right; }
