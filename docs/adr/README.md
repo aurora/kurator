@@ -21,6 +21,7 @@ Template: Status · Context · Decision · Consequences · Alternatives · Relat
 | [0012](0012-rules-from-annotations-propose-in-bulk.md) | Rules from annotations propose in bulk | Accepted |
 | [0013](0013-ask-for-evidence-when-deciding-against-a-proposal.md) | Ask for evidence when deciding against a proposal | Accepted |
 | [0014](0014-file-type-detection-is-data-and-modules.md) | File type detection is data and modules, not fixed code | Accepted |
+| [0015](0015-ai-suggestions-quote-their-evidence-through-any-provider.md) | AI suggestions quote their evidence, through any provider | Accepted |
 
 ## Numbering
 

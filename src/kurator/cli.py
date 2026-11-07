@@ -4,12 +4,14 @@ import argparse
 import sys
 from pathlib import Path
 
+from .aigate import plan_run
 from .classify import classify
 from .config import load_config
 from .db import connect
 from .decisions import export_decisions, import_decisions
 from .gaps import GAP_KINDS, format_gaps, gaps_of_kind, undeclared_pascal
 from .report import write_report
+from .rules import text_of
 from .review import create_server
 from .salvage import process_all
 from .scan import scan_source
@@ -82,6 +84,18 @@ def _cmd_gaps(args, conn, config) -> int:
     return 0
 
 
+def _cmd_ai(args, conn, config) -> int:
+    """Shows what an AI run would send. Nothing is sent: there is no provider connection yet."""
+    plan = plan_run(conn, config, lambda digest: text_of(args.workspace, digest))
+    print(f"Would send: {len(plan.send)} contents, {plan.characters} characters (start of each file only)")
+    for reason, count in sorted(plan.withheld.items()):
+        print(f"Held back: {count} contents, {reason}")
+    for candidate in plan.send[:args.examples]:
+        name = conn.execute("SELECT MIN(name) AS name FROM location WHERE hash=?", (candidate.digest,)).fetchone()["name"]
+        print(f"  {candidate.digest[:12]}  {name}")
+    return 0
+
+
 def _cmd_where(args, conn, config) -> int:
     """Shows all versions and locations of a file or unit name."""
     term = args.term.upper()
@@ -126,6 +140,10 @@ def main(argv: list[str] | None = None) -> int:
     gaps = commands.add_parser("gaps", help="show where detection runs out, grouped by extension")
     gaps.add_argument("--top", type=int, default=15, help="groups shown per list")
     gaps.set_defaults(handler=_cmd_gaps)
+    ai = commands.add_parser("ai", help="show what an AI run would send (nothing is sent yet)")
+    ai.add_argument("action", choices=("plan",))
+    ai.add_argument("--examples", type=int, default=5, help="file names to show")
+    ai.set_defaults(handler=_cmd_ai)
     where = commands.add_parser("where", help="alle Versionen und Fundorte einer Datei oder Unit zeigen")
     where.add_argument("term", help="Dateiname, Unit-Name oder Hash-Anfang")
     where.set_defaults(handler=_cmd_where)
