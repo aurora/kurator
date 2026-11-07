@@ -11,7 +11,7 @@ from kurator.annotations import annotations_of
 from kurator.aigate import Candidate
 from kurator.aisettings import AiSettings
 from kurator.aisuggest import (
-    MAX_ERRORS_IN_A_ROW, PROMPT_SYSTEM, accept_suggestion, derive_value, dismiss_suggestion, open_suggestions,
+    MAX_ERRORS_IN_A_ROW, PROMPT_SYSTEM, accept_suggestion, ask_about, derive_value, dismiss_suggestion, open_suggestions,
     parse_answer, quotes_of, run_suggestions, suggestion_for, unasked, verify_quotes,
 )
 from kurator.config import Config
@@ -196,6 +196,79 @@ class Run(RunCase):
         self.answer = flaky
         self.go(self.candidates(3))
         self.assertEqual(len(self.rows()), 2)
+
+
+class AskAbout(RunCase):
+    """One content, asked for by the owner (the button beside a file)."""
+
+    def setUp(self):
+        super().setUp()
+        (self.candidate,) = self.candidates()
+        self.digest = self.candidate.digest
+        self.texts = {self.digest: HEAD}
+
+    def ask_one(self, digest=None, **kwargs):
+        return ask_about(self.conn, CONFIG, digest or self.digest, self.ask, "m1", self.texts.get, **kwargs)
+
+    def test_an_open_suggestion_is_stored_and_reported(self):
+        message = self.ask_one()
+        self.assertIn("1 quote", message)
+        self.assertEqual(self.rows()[0]["status"], "open")
+
+    def test_nothing_found_and_unverified_quotes_are_said_plainly(self):
+        self.answer = lambda s, u: reply()
+        self.assertIn("no credit", self.ask_one().lower())
+        self.conn.execute("DELETE FROM ai_suggestion")
+        self.answer = lambda s, u: reply("text that is not in the file")
+        self.assertIn("not in the file", self.ask_one())
+
+    def test_a_content_asked_before_is_not_asked_again_and_keeps_its_status(self):
+        self.ask_one()
+        row = suggestion_for(self.conn, self.digest)
+        accept_suggestion(self.conn, self.digest, "m1", 1, HEAD)
+        asked_before = len(self.asked)
+        message = self.ask_one()
+        self.assertEqual(len(self.asked), asked_before)
+        self.assertIn("already", message.lower())
+        self.assertIn("accepted", message)
+        self.assertEqual(self.rows()[0]["status"], "accepted")
+
+    def test_decided_and_marked_contents_may_be_asked_for(self):
+        self.conn.execute("INSERT INTO decision(hash, authorship, decided_at) VALUES (?,?,?)", (self.digest, "own", "x"))
+        self.assertIn("quote", self.ask_one())
+
+    def test_contents_that_fail_the_gate_are_never_sent(self):
+        self.texts[self.digest] = "mail me at jane@example.org\n" + HEAD
+        message = self.ask_one()
+        self.assertEqual(self.asked, [])
+        self.assertIn("personal data", message)
+
+    def test_only_text_kinds_are_asked_about(self):
+        self.conn.execute("UPDATE blob SET kind='image'")
+        self.assertIn("image", self.ask_one())
+        self.assertEqual(self.asked, [])
+
+    def test_an_unknown_content_is_reported(self):
+        self.assertIn("not in the catalog", self.ask_one("f" * 64))
+
+    def test_errors_and_a_used_up_quota_come_back_as_a_message(self):
+        def broken(system, user):
+            raise AiError("HTTP 500: down")
+
+        self.answer = broken
+        self.assertIn("HTTP 500", self.ask_one())
+        self.assertEqual(self.rows(), [])
+
+        def used_up(system, user):
+            raise AiQuotaError("Quota used up today.")
+
+        self.answer = used_up
+        self.assertIn("Quota used up", self.ask_one())
+
+    def test_an_unreadable_answer_is_not_stored(self):
+        self.answer = lambda s, u: "no json"
+        self.assertIn("could not be read", self.ask_one())
+        self.assertEqual(self.rows(), [])
 
 
 class Quota(RunCase):

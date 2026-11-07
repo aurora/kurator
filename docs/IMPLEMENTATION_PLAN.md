@@ -102,6 +102,10 @@ Optional and only for what rules cannot settle (ADR-0009).
 - [x] Suggestions for authorship (ADR-0015, ADR-0016): table `ai_suggestion`, prompt, quote check, run with
   limits and cache, `kurator ai suggest` (preview, then confirmation) and `kurator ai show`. Run end to end
   against a stub provider on a copy of the real catalog. Not run against a real provider yet.
+- [x] "Ask AI about this file": a button beside a text, in the preview pane and on the file page. It asks once,
+  after a confirmation that names the host and the number of characters; the gate applies, an asked file is
+  not asked again, and the answer shows as a message plus the card. Checked in a browser against a stub
+  provider on a copy of the real catalog. The request holds the server's write lock until it ends.
 - [x] Accept or dismiss a suggestion in the review UI (`review_ai.py`): a card above the text with the
   derived value, reason and quotes (highlighted in the text), and a list at `/ai`. Accepting makes `author`
   markings and decides nothing. Checked in a browser on a copy of the real catalog with the first five real

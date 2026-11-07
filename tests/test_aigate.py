@@ -5,7 +5,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kurator.aigate import HEAD_CHARS, REASON_NOT_TEXT, REASON_PERSONAL, REASON_SENSITIVE, looks_personal, plan_run
+from kurator.aigate import (
+    HEAD_CHARS, REASON_NOT_TEXT, REASON_PERSONAL, REASON_SENSITIVE, gate_content, looks_personal, plan_run,
+)
 from kurator.annotations import add_annotation
 from kurator.config import Config
 from kurator.db import connect
@@ -143,6 +145,26 @@ class Gate(GateCase):
         (candidate,) = self.plan().send
         self.assertEqual(set(vars(candidate)), {"digest", "head"})
         self.assertNotIn("SECRETNAME", candidate.head)
+
+
+class OneContent(GateCase):
+    def gate(self, digest):
+        return gate_content(self.conn, self.config, digest, self.texts.get)
+
+    def test_a_clean_content_passes_with_its_head_whatever_its_decision(self):
+        digest = self.content(text=NOTICE + "X" * HEAD_CHARS)
+        decide(self.conn, [digest], "own")
+        candidate, reason = self.gate(digest)
+        self.assertEqual((candidate.digest, len(candidate.head), reason), (digest, HEAD_CHARS, None))
+
+    def test_each_reason_to_hold_back_is_named(self):
+        sensitive = self.content(paths=["A/PRIVATE/X.TXT"])
+        personal = self.content(text="mail jane@example.org\n")
+        gone = self.content()
+        del self.texts[gone]
+        self.assertEqual(self.gate(sensitive), (None, REASON_SENSITIVE))
+        self.assertEqual(self.gate(personal), (None, REASON_PERSONAL))
+        self.assertEqual(self.gate(gone), (None, REASON_NOT_TEXT))
 
 
 if __name__ == "__main__":

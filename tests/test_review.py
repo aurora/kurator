@@ -8,6 +8,7 @@ import threading
 import unittest
 from dataclasses import replace
 from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -16,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from kurator.classify import classify
 from kurator.config import Config, load_config
 from kurator.db import connect
+from kurator.aisettings import AiSettings, Provider
 from kurator.annotations import add_annotation, annotations_of
 from kurator.decisions import export_decisions, import_decisions
 from kurator.preview import ansi_mode, decode_text, pcx_to_png, render_ansi, render_textmode
@@ -966,6 +968,114 @@ class AiSuggestionPages(unittest.TestCase):
     def test_an_empty_list_says_so(self):
         self.post("/ai-dismiss")
         self.assertIn("No open suggestions", self.get("/ai"))
+
+
+class AiAskCase(unittest.TestCase):
+    """The button beside a file: ask the AI about this one file (ADR-0015)."""
+
+    request, get, hash_of, authorship = ReviewCase.request, ReviewCase.get, ReviewCase.hash_of, ReviewCase.authorship
+
+    def setUp(self):
+        ReviewCase.setUp(self)
+        self.helper = self.hash_of("A/HELPER.PAS")  # "{ no hint here }"
+        self.seen = []
+        stub = self
+
+        class Provider(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
+                stub.seen.append(body)
+                answer = json.dumps({"quotes": ["no hint here"], "reason": "stub"})
+                data = json.dumps({"choices": [{"message": {"content": answer}}]}).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        self.stub = ThreadingHTTPServer(("127.0.0.1", 0), Provider)
+        threading.Thread(target=self.stub.serve_forever, daemon=True).start()
+        self.addCleanup(self.stub.server_close)
+        self.addCleanup(self.stub.shutdown)
+        self.port_of_stub = self.stub.server_address[1]
+
+    def use_provider(self, **changes):
+        values = dict(
+            name="local", protocol="openai", base_url=f"http://127.0.0.1:{self.port_of_stub}/v1", model="m1",
+            api_key_env=None, json_mode=True,
+        )
+        provider = Provider(**{**values, **changes})
+        self.config.ai = AiSettings(provider="local", providers={"local": provider})
+
+    def ask(self):
+        return self.request("POST", "/ai-ask", {"h": self.helper})
+
+    def stored(self):
+        conn = connect(self.ws)
+        try:
+            return conn.execute("SELECT status FROM ai_suggestion WHERE hash=?", (self.helper,)).fetchall()
+        finally:
+            conn.close()
+
+    def test_without_a_provider_there_is_no_button_and_asking_is_refused(self):
+        self.assertNotIn("/ai-ask", self.get(f"/blob?h={self.helper}"))
+        self.assertEqual(self.ask()[0].status, 400)
+        self.assertEqual(self.seen, [])
+
+    def test_the_button_says_what_is_sent_and_where(self):
+        self.use_provider()
+        for page in (self.get(f"/blob?h={self.helper}"), self.get(f"/preview?h={self.helper}")):
+            self.assertIn("Ask AI about this file", page)
+            self.assertIn('action="/ai-ask"', page)
+            self.assertIn("data-ask", page)
+            self.assertIn("characters of this file to 127.0.0.1", page)
+            self.assertLess(page.index("Ask AI about this file"), page.index('<pre class="file"'))
+
+    def test_asking_stores_a_suggestion_and_the_page_then_shows_the_card(self):
+        self.use_provider()
+        response, _ = self.ask()
+        self.assertEqual(response.status, 303)
+        location = response.getheader("Location")
+        self.assertIn("aimsg=Suggestion+ready", location)
+        self.assertEqual([r["status"] for r in self.stored()], ["open"])
+        self.assertEqual(len(self.seen), 1)
+        page = self.get(location)
+        self.assertIn("Suggestion ready: 1 quote", page)
+        self.assertIn("AI suggestion", page)
+        self.assertNotIn("Ask AI about this file", page)
+
+    def test_the_same_file_is_not_asked_twice(self):
+        self.use_provider()
+        self.ask()
+        response, _ = self.ask()
+        self.assertIn("Already+asked", response.getheader("Location"))
+        self.assertEqual(len(self.seen), 1)
+
+    def test_a_missing_key_is_a_message_and_nothing_is_sent(self):
+        self.use_provider(api_key_env="KURATOR_TEST_KEY_NOT_SET")
+        response, _ = self.ask()
+        self.assertIn("KURATOR_TEST_KEY_NOT_SET", self.get(response.getheader("Location")))
+        self.assertEqual((self.seen, self.stored()), ([], []))
+
+    def test_a_finished_question_leaves_a_line_and_no_button(self):
+        self.use_provider()
+        conn = connect(self.ws)
+        conn.execute(
+            "INSERT INTO ai_suggestion(hash, model, prompt_version, status, reason, quotes, created_at) VALUES (?,?,?,?,?,?,?)",
+            (self.helper, "m1", 1, "none", "", "[]", "2026-11-08T10:00:00"),
+        )
+        conn.commit()
+        conn.close()
+        page = self.get(f"/blob?h={self.helper}")
+        self.assertIn("found no credit", page)
+        self.assertNotIn("Ask AI about this file", page)
+
+    def test_the_message_in_the_address_is_escaped(self):
+        page = self.get(f"/blob?h={self.helper}&aimsg=%3Cscript%3Ealert(1)%3C/script%3E")
+        self.assertNotIn("<script>alert(1)</script>", page)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", page)
 
 
 class PackagePagesCase(unittest.TestCase):

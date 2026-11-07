@@ -5,13 +5,22 @@ A mixin for the review server. The domain logic is in `aisuggest`, and everythin
 
 from html import escape as e
 
+from urllib.parse import urlencode
+
+from .aiclient import complete
+from .aigate import HEAD_CHARS
 from .aisuggest import (
-    accept_suggestion, derive_value, dismiss_suggestion, open_suggestions, quotes_of, status_counts,
+    PROMPT_VERSION, accept_suggestion, ask_about, derive_value, dismiss_suggestion, open_suggestions, quotes_of,
+    status_counts,
 )
 from .preview import decode_text
 from .webbase import LABELS, BadRequest, parse_id, with_done
 
 QUOTE_SHOWN = 160
+ASKED_WORDS = {
+    "none": "asked, the model found no credit", "unverified": "asked, the quotes did not match the file",
+    "dismissed": "suggestion dismissed", "accepted": "suggestion accepted",
+}
 
 
 def _flat(text: str) -> str:
@@ -43,6 +52,25 @@ class AiPages:
             f'<form class="inline" method="post" action="/ai-accept">{fields}'
             '<button class="own" title="Mark the quotes as author evidence. The file stays undecided.">Accept</button></form> '
             f'<form class="inline" method="post" action="/ai-dismiss">{fields}<button>Dismiss</button></form></div>'
+        )
+
+    def ai_ask_line(self, conn, digest: str, text: str) -> str:
+        """The button to ask about this file, or a note that it was asked. Nothing if no provider is set."""
+        provider = self.config.ai.chosen()
+        if provider is None:
+            return ""
+        before = conn.execute(
+            "SELECT status FROM ai_suggestion WHERE hash=? AND model=? AND prompt_version=?",
+            (digest, provider.model, PROMPT_VERSION),
+        ).fetchone()
+        if before:
+            return f'<p class="muted ai-line">AI: {e(ASKED_WORDS.get(before["status"], before["status"]))}.</p>'
+        host = provider.base_url.split("/")[2]
+        confirm = f"Send the first {min(len(text), HEAD_CHARS)} characters of this file to {host}?"
+        return (
+            f'<div class="ai-line"><form class="inline" method="post" action="/ai-ask" data-ask data-confirm="{e(confirm)}">'
+            f'<input type="hidden" name="h" value="{digest}"><button title="{e(confirm)}">Ask AI about this file</button></form> '
+            '<span class="muted" data-ask-note></span></div>'
         )
 
     def page_ai(self, conn, query) -> str:
@@ -88,3 +116,13 @@ class AiPages:
         except ValueError as error:
             raise BadRequest(str(error)) from error
         return with_done(form.get("back", "/"), digest)
+
+    def action_ai_ask(self, conn, form) -> str:
+        digest, provider = self._hash(form), self.config.ai.chosen()
+        if provider is None:
+            raise BadRequest("No AI provider is set in kurator.toml.")
+        message = ask_about(
+            conn, self.config, digest, lambda system, user: complete(provider, system, user), provider.model,
+            self._load_text,
+        )
+        return "/blob?" + urlencode({"h": digest, "aimsg": message})

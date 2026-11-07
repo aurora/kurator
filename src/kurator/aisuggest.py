@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from .aiclient import AiError, AiQuotaError
-from .aigate import Candidate
+from .aigate import SENDABLE_KINDS, Candidate, gate_content
 from .annotations import MAX_MARKED, add_annotation
 from .classify import text_authorship
 from .config import Config
@@ -45,6 +45,7 @@ class Quote:
 class Result:
     counts: Counter = field(default_factory=Counter)  # asked, open, none, unverified, unreadable, errors
     stopped: str | None = None
+    last_error: str | None = None
 
 
 def user_text(head: str) -> str:
@@ -142,6 +143,7 @@ def run_suggestions(
             break
         except AiError as error:
             result.counts["errors"] += 1
+            result.last_error = str(error)
             in_a_row += 1
             log(f"  {candidate.digest[:12]}: {error}")
             if in_a_row >= MAX_ERRORS_IN_A_ROW:
@@ -159,6 +161,44 @@ def run_suggestions(
         _store(conn, candidate.digest, model, status, reason, verified)
         result.counts[status] += 1
     return result
+
+
+def ask_about(
+    conn: sqlite3.Connection, config: Config, digest: str, ask: Callable[[str, str], str], model: str,
+    load_text: Callable[[str], str | None],
+) -> str:
+    """One content, asked for by the owner. Returns a sentence to show. The gate still applies, and a content
+    that this model has been asked about is not asked again, so an accepted suggestion keeps its status.
+    Unlike a run, a content with a decision or a marking may be asked for."""
+    blob = conn.execute("SELECT kind FROM blob WHERE hash=?", (digest,)).fetchone()
+    if blob is None:
+        return "This content is not in the catalog."
+    if blob["kind"] not in SENDABLE_KINDS:
+        return f"AI suggestions need a text file. This one is {blob['kind'] or 'unknown'}."
+    before = conn.execute(
+        "SELECT status FROM ai_suggestion WHERE hash=? AND model=? AND prompt_version=?",
+        (digest, model, PROMPT_VERSION),
+    ).fetchone()
+    if before:
+        return f"Already asked this model ({before['status']})."
+    candidate, reason = gate_content(conn, config, digest, load_text)
+    if candidate is None:
+        return f"Not sent: {reason}."
+    result = run_suggestions(conn, config, [candidate], ask, model)
+    if result.stopped:
+        return result.stopped
+    if result.counts["errors"]:
+        return f"No answer: {result.last_error}"
+    if result.counts["unreadable"]:
+        return "The answer could not be read, so nothing was stored. Try again."
+    if not result.counts["asked"]:
+        return "Not asked: the limits in [ai] do not allow another request."
+    if result.counts["none"]:
+        return "The model found no credit in the start of this file."
+    if result.counts["unverified"]:
+        return "The model quoted text that is not in the file, so nothing is suggested."
+    count = len(quotes_of(suggestion_for(conn, digest)))
+    return f"Suggestion ready: {count} {'quote' if count == 1 else 'quotes'}. Check them below."
 
 
 def open_suggestions(conn: sqlite3.Connection) -> list[sqlite3.Row]:

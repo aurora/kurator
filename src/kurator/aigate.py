@@ -89,20 +89,28 @@ def _is_sensitive(conn: sqlite3.Connection, config: Config, digest: str) -> bool
     return any(pattern.search(path) for path in paths for pattern in patterns)
 
 
+def gate_content(
+    conn: sqlite3.Connection, config: Config, digest: str, load_text: Callable[[str], str | None]
+) -> tuple[Candidate | None, str | None]:
+    """What may leave the machine for one content: its head, or the reason it is held back.
+    The sensitive-path check comes first, so the content of such a file is never even read."""
+    if _is_sensitive(conn, config, digest):
+        return None, REASON_SENSITIVE
+    text = load_text(digest)
+    if text is None:
+        return None, REASON_NOT_TEXT
+    head = text[:HEAD_CHARS]
+    if looks_personal(head):
+        return None, REASON_PERSONAL
+    return Candidate(digest, head), None
+
+
 def plan_run(conn: sqlite3.Connection, config: Config, load_text: Callable[[str], str | None]) -> Plan:
-    """The sensitive-path check comes first, so the content of such a file is never even read."""
     plan = Plan()
     for digest in _open_questions(conn):
-        if _is_sensitive(conn, config, digest):
-            plan.withheld[REASON_SENSITIVE] += 1
-            continue
-        text = load_text(digest)
-        if text is None:
-            plan.withheld[REASON_NOT_TEXT] += 1
-            continue
-        head = text[:HEAD_CHARS]
-        if looks_personal(head):
-            plan.withheld[REASON_PERSONAL] += 1
-            continue
-        plan.send.append(Candidate(digest, head))
+        candidate, reason = gate_content(conn, config, digest, load_text)
+        if candidate:
+            plan.send.append(candidate)
+        else:
+            plan.withheld[reason] += 1
     return plan

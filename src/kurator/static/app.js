@@ -144,3 +144,34 @@ document.addEventListener("keydown", (event) => {
     back.value = location.pathname + (query ? `?${query}` : "");
   });
 })();
+
+// Asking the AI about one file. The answer is a redirect with a short message in the address, and the
+// view is refreshed without leaving the page. Nothing is sent before the owner confirms.
+document.addEventListener("submit", async (event) => {
+  const form = event.target;
+  if (!form.matches || !form.matches("form[data-ask]")) return;
+  event.preventDefault();
+  if (form.dataset.confirm && !window.confirm(form.dataset.confirm)) return;
+  const note = form.parentElement.querySelector("[data-ask-note]");
+  const button = form.querySelector("button");
+  button.disabled = true;
+  note.textContent = "Asking…";
+  try {
+    const response = await fetch(form.action, { method: "POST", body: new URLSearchParams(new FormData(form)) });
+    const pane = form.closest("#preview-pane");
+    if (!pane) {
+      location.assign(response.url);
+      return;
+    }
+    const message = new URL(response.url).searchParams.get("aimsg") || `Failed (HTTP ${response.status}).`;
+    const fresh = await fetch(`/preview?h=${encodeURIComponent(form.elements.h.value)}`);
+    pane.innerHTML = await fresh.text();
+    const flash = document.createElement("div");
+    flash.className = "flash";
+    flash.textContent = message;
+    pane.prepend(flash);
+  } catch {
+    note.textContent = "The request failed.";
+    button.disabled = false;
+  }
+});

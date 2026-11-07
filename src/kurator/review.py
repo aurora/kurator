@@ -494,7 +494,8 @@ class App(RulePages, AiPages, PackagePages):
         name, heading, details = self._file_view(conn, digest, open_paths_up_to=6)
         family = _family_of(conn, digest)
         crumbs = f'<a href="{family_url(digest)}">Lineage {e(family["name"])}</a> · ' if family else ""
-        return self.layout(name, f'<p>{crumbs}<span class="mono muted">{digest[:16]}</span></p>{heading}{details}')
+        message = f'<div class="flash">{e(query["aimsg"][:300])}</div>' if "aimsg" in query else ""
+        return self.layout(name, f'<p>{crumbs}<span class="mono muted">{digest[:16]}</span></p>{message}{heading}{details}')
 
     def page_preview(self, conn, query) -> str:
         """HTML fragment for the preview pane. All archive content in it is escaped."""
@@ -535,7 +536,7 @@ class App(RulePages, AiPages, PackagePages):
         )
         return (
             '<div class="mark-tools">'
-            + (self.ai_card(suggestion, back) if suggestion else "")
+            + (self.ai_card(suggestion, back) if suggestion else self.ai_ask_line(conn, digest, text))
             +
             f'<form class="mark-form card" method="post" action="/annotate">'
             f'<input type="hidden" name="h" value="{digest}"><input type="hidden" name="start"><input type="hidden" name="end">'
@@ -811,7 +812,7 @@ def make_handler(app: App, port_holder: list[int]):
         "/decide-check": app.page_decide_check, "/ai": app.page_ai, "/packages": app.page_packages, "/package": app.page_package, "/rules": app.page_rules, "/rule": app.page_rule, "/rule-new": app.page_rule_new,
     }
     actions = {
-        "/package-confirm": app.action_package_confirm, "/package-reject": app.action_package_reject, "/package-restore": app.action_package_restore, "/ai-accept": app.action_ai_accept, "/ai-dismiss": app.action_ai_dismiss, "/decide": app.action_decide, "/date": app.action_date, "/split": app.action_split, "/merge": app.action_merge,
+        "/package-confirm": app.action_package_confirm, "/package-reject": app.action_package_reject, "/package-restore": app.action_package_restore, "/ai-ask": app.action_ai_ask, "/ai-accept": app.action_ai_accept, "/ai-dismiss": app.action_ai_dismiss, "/decide": app.action_decide, "/date": app.action_date, "/split": app.action_split, "/merge": app.action_merge,
         "/annotate": app.action_annotate, "/unannotate": app.action_unannotate,
         "/rule-create": app.action_rule_create, "/rule-confirm": app.action_rule_confirm, "/rule-reject": app.action_rule_reject,
         "/rule-restore": app.action_rule_restore, "/rule-delete": app.action_rule_delete,
