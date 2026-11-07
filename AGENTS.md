@@ -86,6 +86,7 @@ Add every new external tool to `scripts/setup-distrobox.sh`. It is the only list
 | `src/kurator/aisuggest.py` | Prompt, quote check, and the run that stores AI suggestions (ADR-0015, ADR-0016) |
 | `src/kurator/review_ai.py` | Review pages for AI suggestions: card, accept or dismiss, list; a mixin |
 | `src/kurator/packages.py` | Package credit: what a credit document would cover, conflicts, confirming (ADR-0017) |
+| `src/kurator/review_packages.py` | Review pages for package credit: documents, list per document, confirm and remove; a mixin |
 | `src/kurator/gaps.py` | Contents the catalog could not name, grouped by extension |
 | `src/kurator/preview.py` | Render legacy formats safely |
 | `src/kurator/review.py` | Local web UI |

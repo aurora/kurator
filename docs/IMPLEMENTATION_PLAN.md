@@ -110,7 +110,10 @@ Optional and only for what rules cannot settle (ADR-0009).
   (archive, folder and nested archive rules, nearest scope wins), conflicts, confirming as decisions with a
   note, exceptions. `kurator ai suggest` asks credit documents first. With every credit document of the real
   catalog marked on a copy, 5 338 contents were covered in 0.2 s, the largest list 282.
-- [ ] Package credit, pages: list of documents, the list per document with checkboxes, conflicts.
+- [x] Package credit, pages (`review_packages.py`): `/packages` with the documents and conflicts, `/package` with
+  the list grouped by kind, checkboxes, confirm, remove and restore. Checked in a browser on a copy of the real
+  catalog with every credit document marked as a test: 369 lists, and a confirmation made a decision with the
+  note "package credit: READ.ME". The first real use is still to come.
 - [ ] (original idea) Package credit: a credit document such as FILE_ID.DIZ proposes authorship for the files in its
   archive or folder, including non-text content. Needs its own ADR. A rough count: 496 archives and folders
   with such a document, 5 767 contents in them, 4 962 of those without a clear proposal.

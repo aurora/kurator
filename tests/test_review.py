@@ -1,3 +1,4 @@
+import hashlib
 import http.client
 import json
 import os
@@ -965,6 +966,116 @@ class AiSuggestionPages(unittest.TestCase):
     def test_an_empty_list_says_so(self):
         self.post("/ai-dismiss")
         self.assertIn("No open suggestions", self.get("/ai"))
+
+
+class PackagePagesCase(unittest.TestCase):
+    """ADR-0017: a marked credit document offers the files around it, and the owner confirms the list."""
+
+    request, get, hash_of, authorship = ReviewCase.request, ReviewCase.get, ReviewCase.hash_of, ReviewCase.authorship
+
+    def setUp(self):
+        ReviewCase.setUp(self)
+        self.doc = self.document("C/FILE_ID.DIZ", "by Somebody Else")  # the files in C/ are loose, so it covers them
+        self.foreign = self.hash_of("C/FOREIGN.PAS")
+        self.note = self.hash_of("C/NOTE.TXT")
+        self.evil = self.hash_of("C/<b>EVIL<b>.TXT")
+        self.outside = self.hash_of("A/LIB.PAS")
+
+    def document(self, path, text):
+        digest = hashlib.sha256(path.encode()).hexdigest()
+        conn = connect(self.ws)
+        conn.execute("INSERT INTO blob(hash, size, depth, kind) VALUES (?,?,?,?)", (digest, len(text), 0, "document"))
+        conn.execute(
+            "INSERT INTO location(hash, source, logical_path, name, mtime, date_ok, depth) VALUES (?,?,?,?,?,?,?)",
+            (digest, "t", path, path.rsplit("/", 1)[-1], None, 0, 0),
+        )
+        if text:
+            add_annotation(conn, digest, text, 0, len(text), "author")
+        conn.commit()
+        conn.close()
+        return digest
+
+    def decision(self, digest):
+        conn = connect(self.ws)
+        try:
+            return conn.execute("SELECT authorship, note FROM decision WHERE hash=?", (digest,)).fetchone()
+        finally:
+            conn.close()
+
+    def post(self, path, hashes=(), **extra):
+        form = {"doc": self.doc, "h": list(hashes), **extra}
+        return self.request("POST", path, form)
+
+    def test_the_list_page_shows_the_document_its_value_and_how_many_it_covers(self):
+        page = self.get("/packages")
+        self.assertIn("FILE_ID.DIZ", page)
+        self.assertIn("by Somebody Else", page)
+        self.assertIn('class="chip third_party">Third-party', page)
+        self.assertIn(f'href="/package?h={self.doc}"', page)
+        self.assertIn('href="/packages"', self.get("/"))
+
+    def test_the_document_page_groups_by_kind_and_escapes_everything(self):
+        page = self.get(f"/package?h={self.doc}")
+        self.assertIn("by Somebody Else", page)
+        self.assertIn(f'name="h" value="{self.foreign}"', page)
+        self.assertNotIn(f'name="h" value="{self.outside}"', page)
+        self.assertIn('action="/package-confirm"', page)
+        self.assertIn('action="/package-reject"', page)
+        self.assertNotIn("<b>EVIL<b>", page)
+        self.assertIn("&lt;b&gt;EVIL&lt;b&gt;", page)
+        self.assertIn("<h2>source", page)
+
+    def test_confirming_decides_the_checked_contents_and_names_the_document(self):
+        response, _ = self.post("/package-confirm", [self.foreign, self.note])
+        self.assertEqual(response.status, 303)
+        for digest in (self.foreign, self.note):
+            row = self.decision(digest)
+            self.assertEqual(row["authorship"], "third_party")
+            self.assertIn("FILE_ID.DIZ", row["note"])
+        self.assertIsNone(self.decision(self.evil))
+        page = self.get(response.getheader("Location"))
+        self.assertIn("2 decided", page)
+        self.assertNotIn(f'name="h" value="{self.foreign}"', page)
+
+    def test_contents_outside_the_list_are_skipped_and_said_so(self):
+        response, _ = self.post("/package-confirm", [self.note, self.outside])
+        self.assertIsNone(self.decision(self.outside))
+        self.assertIn("1 skipped", self.get(response.getheader("Location")))
+
+    def test_removing_hides_a_content_and_it_can_be_restored(self):
+        self.post("/package-reject", [self.note])
+        page = self.get(f"/package?h={self.doc}")
+        self.assertNotIn(f'name="h" value="{self.note}"', page)
+        self.assertIn("Restore 1", page)
+        self.assertIsNone(self.decision(self.note))
+        self.post("/package-restore")
+        self.assertIn(f'name="h" value="{self.note}"', self.get(f"/package?h={self.doc}"))
+
+    def test_bad_input_is_refused(self):
+        self.assertEqual(self.post("/package-confirm", [])[0].status, 400)
+        self.assertEqual(self.post("/package-confirm", ["zz"])[0].status, 400)
+        self.assertEqual(self.request("POST", "/package-confirm", {"doc": "zz", "h": [self.note]})[0].status, 400)
+        self.assertEqual(self.request("GET", "/package?h=zz")[0].status, 400)
+        other = self.hash_of("B/LIB.PAS")
+        self.assertEqual(self.request("POST", "/package-confirm", {"doc": other, "h": [self.note]})[0].status, 400)
+
+    def test_nothing_left_is_a_page_not_an_error(self):
+        page = self.get(f"/package?h={self.hash_of('A/LIB.PAS')}")
+        self.assertIn("Nothing left", page)
+
+    def test_conflicting_documents_are_listed_and_offer_nothing(self):
+        self.document("C/GAME.NFO", "Music by Jane Doe!")
+        page = self.get("/packages")
+        self.assertIn("Conflicts", page)
+        self.assertIn("suggests", page)
+        self.assertNotIn(f'href="/package?h={self.doc}"', page)
+
+    def test_without_a_marked_document_the_page_says_how_to_start(self):
+        conn = connect(self.ws)
+        conn.execute("DELETE FROM annotation")
+        conn.commit()
+        conn.close()
+        self.assertIn("No credit document with a marking", self.get("/packages"))
 
 
 class PreviewFormats(unittest.TestCase):

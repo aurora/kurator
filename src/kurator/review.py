@@ -26,6 +26,7 @@ from .preview import (
 )
 from .aisuggest import suggestion_for
 from .review_ai import AiPages
+from .review_packages import PackagePages
 from .review_rules import RulePages
 from .scan import blob_path
 from .webbase import HASH as _HASH, LABELS, BadRequest, safe_back as _safe_back, with_done as _with_done
@@ -185,7 +186,7 @@ def _decide_form(digest: str, value: str, back: str, scope="family", big=False, 
     )
 
 
-class App(RulePages, AiPages):
+class App(RulePages, AiPages, PackagePages):
     def __init__(self, workspace: Path, config: Config):
         self.workspace = workspace
         self.config = config
@@ -693,7 +694,7 @@ class App(RulePages, AiPages):
             f'<title>{e(title)} · Kurator</title><link rel="stylesheet" href="/static/app.css">'
             '<script src="/static/app.js" defer></script></head><body>'
             '<header class="top"><strong>Kurator</strong><nav><a href="/">Review</a>'
-            '<a href="/browse">Files</a><a href="/rules">Rules</a><a href="/ai">AI</a><a href="/damaged">Damaged</a></nav></header>'
+            '<a href="/browse">Files</a><a href="/rules">Rules</a><a href="/ai">AI</a><a href="/packages">Packages</a><a href="/damaged">Damaged</a></nav></header>'
             f'<main>{body}</main></body></html>'
         )
 
@@ -807,10 +808,10 @@ def make_handler(app: App, port_holder: list[int]):
     pages = {
         "/": app.page_queue, "/family": app.page_family, "/blob": app.page_blob, "/preview": app.page_preview, "/diff": app.page_diff,
         "/browse": app.page_browse, "/damaged": app.page_damaged,
-        "/decide-check": app.page_decide_check, "/ai": app.page_ai, "/rules": app.page_rules, "/rule": app.page_rule, "/rule-new": app.page_rule_new,
+        "/decide-check": app.page_decide_check, "/ai": app.page_ai, "/packages": app.page_packages, "/package": app.page_package, "/rules": app.page_rules, "/rule": app.page_rule, "/rule-new": app.page_rule_new,
     }
     actions = {
-        "/ai-accept": app.action_ai_accept, "/ai-dismiss": app.action_ai_dismiss, "/decide": app.action_decide, "/date": app.action_date, "/split": app.action_split, "/merge": app.action_merge,
+        "/package-confirm": app.action_package_confirm, "/package-reject": app.action_package_reject, "/package-restore": app.action_package_restore, "/ai-accept": app.action_ai_accept, "/ai-dismiss": app.action_ai_dismiss, "/decide": app.action_decide, "/date": app.action_date, "/split": app.action_split, "/merge": app.action_merge,
         "/annotate": app.action_annotate, "/unannotate": app.action_unannotate,
         "/rule-create": app.action_rule_create, "/rule-confirm": app.action_rule_confirm, "/rule-reject": app.action_rule_reject,
         "/rule-restore": app.action_rule_restore, "/rule-delete": app.action_rule_delete,
