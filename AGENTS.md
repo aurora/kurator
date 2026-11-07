@@ -80,6 +80,7 @@ Add every new external tool to `scripts/setup-distrobox.sh`. It is the only list
 | `src/kurator/aisettings.py` | The `[ai]` section: providers, limits, checks on the settings |
 | `src/kurator/aiclient.py` | One question to a provider over the OpenAI-style protocol, with the key from the environment |
 | `src/kurator/aisuggest.py` | Prompt, quote check, and the run that stores AI suggestions (ADR-0015, ADR-0016) |
+| `src/kurator/review_ai.py` | Review pages for AI suggestions: card, accept or dismiss, list; a mixin |
 | `src/kurator/gaps.py` | Contents the catalog could not name, grouped by extension |
 | `src/kurator/preview.py` | Render legacy formats safely |
 | `src/kurator/review.py` | Local web UI |

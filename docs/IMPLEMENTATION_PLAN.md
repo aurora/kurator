@@ -99,7 +99,13 @@ Optional and only for what rules cannot settle (ADR-0009).
 - [x] Suggestions for authorship (ADR-0015, ADR-0016): table `ai_suggestion`, prompt, quote check, run with
   limits and cache, `kurator ai suggest` (preview, then confirmation) and `kurator ai show`. Run end to end
   against a stub provider on a copy of the real catalog. Not run against a real provider yet.
-- [ ] Accept or dismiss a suggestion in the review UI: accepted quotes become annotations (ADR-0011).
+- [x] Accept or dismiss a suggestion in the review UI (`review_ai.py`): a card above the text with the
+  derived value, reason and quotes (highlighted in the text), and a list at `/ai`. Accepting makes `author`
+  markings and decides nothing. Checked in a browser on a copy of the real catalog with the first five real
+  suggestions.
+- [ ] Package credit (idea): a credit document such as FILE_ID.DIZ proposes authorship for the files in its
+  archive or folder, including non-text content. Needs its own ADR. A rough count: 496 archives and folders
+  with such a document, 5 767 contents in them, 4 962 of those without a clear proposal.
 - [ ] Show the expected cost before a run. The list of what would be sent exists (`kurator ai plan`).
 - [ ] Use cases: unclear authorship, project descriptions, ambiguous categories.
 - [ ] Results are proposals only, never decisions.

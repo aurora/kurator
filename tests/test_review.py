@@ -1,4 +1,5 @@
 import http.client
+import json
 import os
 import sys
 import tempfile
@@ -847,6 +848,123 @@ class EvidencePrompt(unittest.TestCase):
         path.write_text("[review]\nrequire_evidence = false\n", encoding="utf-8")
         self.assertFalse(load_config(path).require_evidence)
         self.assertTrue(load_config(None).require_evidence)
+
+
+class AiSuggestionPages(unittest.TestCase):
+    """ADR-0015, ADR-0016: an open suggestion is shown beside the text, and the owner accepts or dismisses it."""
+
+    request, get, hash_of, authorship = ReviewCase.request, ReviewCase.get, ReviewCase.hash_of, ReviewCase.authorship
+    stored_annotations = ReviewCase.stored_annotations
+
+    def setUp(self):
+        ReviewCase.setUp(self)
+        self.helper = self.hash_of("A/HELPER.PAS")  # "{ no hint here }" and no proposal of its own
+        self.suggest(self.helper, "no hint here", reason="credit line")
+
+    def suggest(self, digest, phrase, reason="r", status="open", model="m1"):
+        text = decode_text(blob_path(self.ws, digest).read_bytes())
+        start = text.index(phrase)
+        quotes = [{"start": start, "end": start + len(phrase), "text": phrase}]
+        conn = connect(self.ws)
+        conn.execute(
+            "INSERT OR REPLACE INTO ai_suggestion(hash, model, prompt_version, status, reason, quotes, created_at) "
+            "VALUES (?,?,?,?,?,?,?)",
+            (digest, model, 1, status, reason, json.dumps(quotes), "2026-11-07T10:00:00"),
+        )
+        conn.commit()
+        conn.close()
+
+    def status(self, digest):
+        conn = connect(self.ws)
+        try:
+            return conn.execute("SELECT status FROM ai_suggestion WHERE hash=?", (digest,)).fetchone()["status"]
+        finally:
+            conn.close()
+
+    def post(self, path, **extra):
+        form = {"h": self.helper, "model": "m1", "version": "1", "back": "/", **extra}
+        return self.request("POST", path, form)
+
+    def test_the_card_shows_value_reason_quote_and_both_buttons(self):
+        for page in (self.get(f"/blob?h={self.helper}"), self.get(f"/preview?h={self.helper}")):
+            self.assertIn("AI suggestion", page)
+            self.assertIn('class="chip third_party">Third-party', page)
+            self.assertIn("credit line", page)
+            self.assertIn('action="/ai-accept"', page)
+            self.assertIn('action="/ai-dismiss"', page)
+            self.assertIn("note-ai", page)
+            self.assertLess(page.index("AI suggestion"), page.index('<pre class="file"'))
+
+    def test_the_value_follows_the_names_in_the_configuration(self):
+        self.suggest(self.helper, "no hint here")
+        self.config.names = [*self.config.names, "no hint here"]  # a new list: CONFIG itself stays as it is
+        self.assertIn('class="chip own">Own', self.get(f"/blob?h={self.helper}"))
+
+    def test_no_card_without_an_open_suggestion(self):
+        other = self.hash_of("A/LIB.PAS")
+        self.assertNotIn("AI suggestion", self.get(f"/blob?h={other}"))
+        for status in ("dismissed", "accepted", "none", "unverified"):
+            self.suggest(self.helper, "no hint here", status=status)
+            self.assertNotIn("AI suggestion", self.get(f"/blob?h={self.helper}"), status)
+
+    def test_accepting_makes_author_markings_and_updates_the_proposal(self):
+        response, _ = self.post("/ai-accept")
+        self.assertEqual(response.status, 303)
+        (note,) = self.stored_annotations(self.helper)
+        self.assertEqual((note["meaning"], note["text"]), ("author", "no hint here"))
+        self.assertEqual(self.status(self.helper), "accepted")
+        self.assertEqual(self.authorship(self.helper)["proposal"], "third_party")
+        page = self.get(f"/blob?h={self.helper}")
+        self.assertNotIn("AI suggestion", page)
+        self.assertIn('class="note note-author"', page)
+
+    def test_accepting_decides_nothing(self):
+        self.post("/ai-accept")
+        conn = connect(self.ws)
+        try:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM decision WHERE hash=?", (self.helper,)).fetchone()[0], 0)
+        finally:
+            conn.close()
+
+    def test_dismissing_marks_nothing(self):
+        self.post("/ai-dismiss")
+        self.assertEqual(self.status(self.helper), "dismissed")
+        self.assertEqual(self.stored_annotations(self.helper), [])
+        self.assertNotIn("AI suggestion", self.get(f"/blob?h={self.helper}"))
+
+    def test_a_suggestion_cannot_be_used_twice_and_bad_input_is_refused(self):
+        self.assertEqual(self.post("/ai-accept")[0].status, 303)
+        self.assertEqual(self.post("/ai-accept")[0].status, 400)
+        self.assertEqual(self.post("/ai-dismiss")[0].status, 400)
+        self.assertEqual(self.post("/ai-accept", h="zz")[0].status, 400)
+        self.assertEqual(self.post("/ai-accept", version="x")[0].status, 400)
+
+    def test_foreign_back_addresses_are_not_followed(self):
+        self.suggest(self.helper, "no hint here")
+        response, _ = self.post("/ai-dismiss", back="//evil.example/")
+        self.assertNotIn("evil.example", response.getheader("Location"))
+
+    def test_everything_from_the_model_and_the_archive_is_escaped(self):
+        xss = self.hash_of("C/XSS.PAS")
+        self.suggest(xss, "<script>alert(1)</script>", reason="<b>bold</b>")
+        for page in (self.get(f"/blob?h={xss}"), self.get("/ai")):
+            self.assertNotIn("<b>bold</b>", page)
+            self.assertNotIn("<script>alert(1)</script>", page)
+            self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", page)
+
+    def test_the_list_page_shows_open_suggestions_and_counts(self):
+        self.suggest(self.hash_of("A/LIB.PAS"), "Jane Doe", status="dismissed")
+        page = self.get("/ai")
+        self.assertIn(f'href="/blob?h={self.helper}"', page)
+        self.assertIn("no hint here", page)
+        self.assertIn("Third-party", page)
+        self.assertIn("1 open", page)
+        self.assertIn("1 dismissed", page)
+        self.assertIn('href="/ai"', self.get("/"))
+
+    def test_an_empty_list_says_so(self):
+        self.post("/ai-dismiss")
+        self.assertIn("No open suggestions", self.get("/ai"))
 
 
 class PreviewFormats(unittest.TestCase):

@@ -7,11 +7,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from kurator.aiclient import AiError
+from kurator.annotations import annotations_of
 from kurator.aigate import Candidate
 from kurator.aisettings import AiSettings
 from kurator.aisuggest import (
-    MAX_ERRORS_IN_A_ROW, PROMPT_SYSTEM, derive_value, open_suggestions, parse_answer, run_suggestions, unasked,
-    verify_quotes,
+    MAX_ERRORS_IN_A_ROW, PROMPT_SYSTEM, accept_suggestion, derive_value, dismiss_suggestion, open_suggestions,
+    parse_answer, quotes_of, run_suggestions, suggestion_for, unasked, verify_quotes,
 )
 from kurator.config import Config
 from kurator.db import connect
@@ -204,6 +205,55 @@ class Listing(RunCase):
         self.assertEqual(len(found), 2)
         self.assertEqual(found[0]["reason"], "credited")
         self.assertEqual(json.loads(found[0]["quotes"])[0]["start"], HEAD.index("(c)"))
+
+
+class Decide(RunCase):
+    def setUp(self):
+        super().setUp()
+        (self.candidate,) = self.candidates()
+        self.digest = self.candidate.digest
+        self.go([self.candidate])
+
+    def test_the_open_suggestion_of_a_content_is_found(self):
+        row = suggestion_for(self.conn, self.digest)
+        self.assertEqual([q.text for q in quotes_of(row)], ["(c) 1995 by Jane Doe"])
+        self.assertIsNone(suggestion_for(self.conn, "f" * 64))
+
+    def test_accepting_marks_every_quote_as_author_evidence(self):
+        row = suggestion_for(self.conn, self.digest)
+        self.assertEqual(accept_suggestion(self.conn, self.digest, row["model"], row["prompt_version"], HEAD), 1)
+        (note,) = annotations_of(self.conn, self.digest)
+        self.assertEqual((note["meaning"], note["text"]), ("author", "(c) 1995 by Jane Doe"))
+        self.assertEqual(HEAD[note["start"]:note["end"]], note["text"])
+        self.assertEqual(self.conn.execute("SELECT status FROM ai_suggestion").fetchone()["status"], "accepted")
+        self.assertIsNone(suggestion_for(self.conn, self.digest))
+
+    def test_a_suggestion_can_only_be_accepted_once(self):
+        row = suggestion_for(self.conn, self.digest)
+        accept_suggestion(self.conn, self.digest, row["model"], row["prompt_version"], HEAD)
+        with self.assertRaises(ValueError):
+            accept_suggestion(self.conn, self.digest, row["model"], row["prompt_version"], HEAD)
+
+    def test_text_that_does_not_match_the_quotes_creates_nothing(self):
+        row = suggestion_for(self.conn, self.digest)
+        with self.assertRaises(ValueError):
+            accept_suggestion(self.conn, self.digest, row["model"], row["prompt_version"], "something else entirely")
+        self.assertEqual(annotations_of(self.conn, self.digest), [])
+        self.assertEqual(self.conn.execute("SELECT status FROM ai_suggestion").fetchone()["status"], "open")
+
+    def test_dismissing_keeps_it_from_coming_back(self):
+        row = suggestion_for(self.conn, self.digest)
+        dismiss_suggestion(self.conn, self.digest, row["model"], row["prompt_version"])
+        self.assertEqual(open_suggestions(self.conn), [])
+        self.assertEqual(annotations_of(self.conn, self.digest), [])
+        self.assertEqual(unasked(self.conn, [self.candidate], row["model"]), [])
+        with self.assertRaises(ValueError):
+            dismiss_suggestion(self.conn, self.digest, row["model"], row["prompt_version"])
+
+    def test_suggestions_without_quotes_cannot_be_accepted(self):
+        self.conn.execute("UPDATE ai_suggestion SET status='unverified'")
+        with self.assertRaises(ValueError):
+            accept_suggestion(self.conn, self.digest, "m1", 1, HEAD)
 
 
 if __name__ == "__main__":

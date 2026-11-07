@@ -116,6 +116,10 @@ mark.note-origin { background: color-mix(in srgb, var(--conflict) 24%, transpare
 .mark-form { padding: 8px 10px; margin-bottom: 6px; }
 .mark-form p { margin: 0 0 6px; overflow-wrap: anywhere; }
 .mark-form button:disabled { opacity: .5; cursor: default; }
+mark.note-ai { background: color-mix(in srgb, var(--likely) 30%, transparent); text-decoration: underline dotted; }
+.ai-card { padding: 8px 10px; margin-bottom: 6px; }
+.ai-card p { margin: 0 0 4px; }
+ul.ai-quotes { margin: 0 0 6px; padding-left: 18px; max-height: 6em; overflow: auto; }
 ul.notes { list-style: none; padding: 0 10px; margin: 0; max-height: 6.5em; overflow: auto; }
 ul.notes li { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; overflow-wrap: anywhere; }
 ul.notes form.inline { margin-left: auto; }

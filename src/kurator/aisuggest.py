@@ -14,7 +14,7 @@ from datetime import datetime
 
 from .aiclient import AiError
 from .aigate import Candidate
-from .annotations import MAX_MARKED
+from .annotations import MAX_MARKED, add_annotation
 from .classify import text_authorship
 from .config import Config
 
@@ -162,3 +162,50 @@ def open_suggestions(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     return conn.execute(
         "SELECT * FROM ai_suggestion WHERE status='open' ORDER BY hash, model, prompt_version"
     ).fetchall()
+
+
+def suggestion_for(conn: sqlite3.Connection, digest: str) -> sqlite3.Row | None:
+    return conn.execute(
+        "SELECT * FROM ai_suggestion WHERE hash=? AND status='open' ORDER BY created_at DESC LIMIT 1", (digest,)
+    ).fetchone()
+
+
+def quotes_of(row: sqlite3.Row) -> list[Quote]:
+    return [Quote(q["start"], q["end"], q["text"]) for q in json.loads(row["quotes"])]
+
+
+def _open_row(conn: sqlite3.Connection, digest: str, model: str, version: int) -> sqlite3.Row:
+    row = conn.execute(
+        "SELECT * FROM ai_suggestion WHERE hash=? AND model=? AND prompt_version=? AND status='open'",
+        (digest, model, version),
+    ).fetchone()
+    if row is None:
+        raise ValueError("There is no open suggestion for this content.")
+    return row
+
+
+def accept_suggestion(conn: sqlite3.Connection, digest: str, model: str, version: int, text: str) -> int:
+    """The verified quotes become `author` markings (ADR-0011). `text` is the decoded content. Nothing is
+    decided: the owner still confirms the file. All quotes are checked before any marking is made."""
+    quotes = quotes_of(_open_row(conn, digest, model, version))
+    if not quotes or any(text[q.start:q.end] != q.text for q in quotes):
+        raise ValueError("The suggestion does not match the text of this content.")
+    for quote in quotes:
+        add_annotation(conn, digest, text, quote.start, quote.end, "author")
+    conn.execute(
+        "UPDATE ai_suggestion SET status='accepted' WHERE hash=? AND model=? AND prompt_version=?",
+        (digest, model, version),
+    )
+    return len(quotes)
+
+
+def dismiss_suggestion(conn: sqlite3.Connection, digest: str, model: str, version: int) -> None:
+    _open_row(conn, digest, model, version)
+    conn.execute(
+        "UPDATE ai_suggestion SET status='dismissed' WHERE hash=? AND model=? AND prompt_version=?",
+        (digest, model, version),
+    )
+
+
+def status_counts(conn: sqlite3.Connection) -> Counter:
+    return Counter({r["status"]: r["n"] for r in conn.execute("SELECT status, COUNT(*) AS n FROM ai_suggestion GROUP BY status")})

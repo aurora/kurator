@@ -24,9 +24,11 @@ from .preview import (
     ansi_mode, decode_text, hex_dump, image_type, is_previewable_image, is_pcx, looks_like_text, pcx_to_png,
     render_ansi, render_textmode,
 )
+from .aisuggest import suggestion_for
+from .review_ai import AiPages
 from .review_rules import RulePages
 from .scan import blob_path
-from .webbase import HASH as _HASH, BadRequest
+from .webbase import HASH as _HASH, LABELS, BadRequest, safe_back as _safe_back, with_done as _with_done
 from .timeline import YearFilter, period_text, year_bar, year_fields, year_of
 
 HOST = "127.0.0.1"
@@ -35,9 +37,6 @@ DIFF_MAX_LINES = 8000
 STATIC = Path(__file__).parent / "static"
 STATIC_TYPES = {"app.css": "text/css; charset=utf-8", "app.js": "text/javascript; charset=utf-8"}
 
-LABELS = {
-    "own": "Own", "group": "Shared", "likely_own": "Probably own", "third_party": "Third-party", None: "Unknown",
-}
 STATES = {
     "conflict": "Conflict", "likely": "Probably own", "group": "Group", "unknown": "Unknown",
     "own": "Own per notice", "third": "Third-party per notice", "decided": "Decided",
@@ -186,7 +185,7 @@ def _decide_form(digest: str, value: str, back: str, scope="family", big=False, 
     )
 
 
-class App(RulePages):
+class App(RulePages, AiPages):
     def __init__(self, workspace: Path, config: Config):
         self.workspace = workspace
         self.config = config
@@ -521,6 +520,8 @@ class App(RulePages):
     def _text_view(self, conn, digest: str, text: str) -> str:
         """The text with the owner's markings highlighted, and the form to add or remove markings."""
         notes = annotations_of(conn, digest)
+        suggestion = suggestion_for(conn, digest)
+        marked = [*notes, *(self.ai_marks(suggestion) if suggestion else [])]
         options = "".join(f'<option value="{m}">{m}</option>' for m in MEANINGS)
         back = quote(f"/blob?h={digest}", safe="/?=")
         listed = "".join(
@@ -533,13 +534,15 @@ class App(RulePages):
         )
         return (
             '<div class="mark-tools">'
+            + (self.ai_card(suggestion, back) if suggestion else "")
+            +
             f'<form class="mark-form card" method="post" action="/annotate">'
             f'<input type="hidden" name="h" value="{digest}"><input type="hidden" name="start"><input type="hidden" name="end">'
             f'<input type="hidden" name="back" value="{back}">'
             '<p class="muted" data-selected>Select text below to mark evidence, such as a notice or a name. Key <kbd>a</kbd> jumps here.</p>'
             f'<select name="meaning">{options}</select> <button disabled>Mark selection</button></form>'
             + (f'<ul class="notes">{listed}</ul>' if listed else "")
-            + f'</div><pre class="file" data-hash="{digest}">{_highlight(text, notes)}</pre>'
+            + f'</div><pre class="file" data-hash="{digest}">{_highlight(text, marked)}</pre>'
         )
 
     def page_decide_check(self, conn, query) -> str:
@@ -690,7 +693,7 @@ class App(RulePages):
             f'<title>{e(title)} · Kurator</title><link rel="stylesheet" href="/static/app.css">'
             '<script src="/static/app.js" defer></script></head><body>'
             '<header class="top"><strong>Kurator</strong><nav><a href="/">Review</a>'
-            '<a href="/browse">Files</a><a href="/rules">Rules</a><a href="/damaged">Damaged</a></nav></header>'
+            '<a href="/browse">Files</a><a href="/rules">Rules</a><a href="/ai">AI</a><a href="/damaged">Damaged</a></nav></header>'
             f'<main>{body}</main></body></html>'
         )
 
@@ -800,25 +803,14 @@ def _highlight(text: str, notes: list) -> str:
     return "".join(parts)
 
 
-def _safe_back(back: str) -> str:
-    """Only targets inside this UI, never a foreign address."""
-    return back if back.startswith("/") and not back.startswith("//") and "\\" not in back else "/"
-
-
-def _with_done(back: str, digest: str) -> str:
-    back = _safe_back(back)
-    separator = "&" if "?" in back else "?"
-    return f"{back}{separator}done={digest}"
-
-
 def make_handler(app: App, port_holder: list[int]):
     pages = {
         "/": app.page_queue, "/family": app.page_family, "/blob": app.page_blob, "/preview": app.page_preview, "/diff": app.page_diff,
         "/browse": app.page_browse, "/damaged": app.page_damaged,
-        "/decide-check": app.page_decide_check, "/rules": app.page_rules, "/rule": app.page_rule, "/rule-new": app.page_rule_new,
+        "/decide-check": app.page_decide_check, "/ai": app.page_ai, "/rules": app.page_rules, "/rule": app.page_rule, "/rule-new": app.page_rule_new,
     }
     actions = {
-        "/decide": app.action_decide, "/date": app.action_date, "/split": app.action_split, "/merge": app.action_merge,
+        "/ai-accept": app.action_ai_accept, "/ai-dismiss": app.action_ai_dismiss, "/decide": app.action_decide, "/date": app.action_date, "/split": app.action_split, "/merge": app.action_merge,
         "/annotate": app.action_annotate, "/unannotate": app.action_unannotate,
         "/rule-create": app.action_rule_create, "/rule-confirm": app.action_rule_confirm, "/rule-reject": app.action_rule_reject,
         "/rule-restore": app.action_rule_restore, "/rule-delete": app.action_rule_delete,
