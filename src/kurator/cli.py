@@ -4,6 +4,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from .aiclient import AiError, complete
 from .aigate import plan_run
 from .classify import classify
 from .config import load_config
@@ -84,8 +85,26 @@ def _cmd_gaps(args, conn, config) -> int:
     return 0
 
 
+def _ai_check(config) -> int:
+    """One tiny question with no archive content, to see that address, model and key work."""
+    provider = config.ai.chosen()
+    if provider is None:
+        print("No provider chosen. Set [ai] provider in kurator.toml (see kurator.example.toml).")
+        return 1
+    print(f"Asking {provider.name} ({provider.base_url}), model {provider.model}. No archive content is sent.")
+    try:
+        answer = complete(provider, "Answer with the JSON object {\"ok\": true} and nothing else.", "ping")
+    except AiError as error:
+        print(f"Failed: {error}")
+        return 1
+    print(f"Answer: {answer.strip()[:200]}")
+    return 0
+
+
 def _cmd_ai(args, conn, config) -> int:
-    """Shows what an AI run would send. Nothing is sent: there is no provider connection yet."""
+    """`plan` shows what an AI run would send, `check` tests the provider. Neither sends archive content."""
+    if args.action == "check":
+        return _ai_check(config)
     plan = plan_run(conn, config, lambda digest: text_of(args.workspace, digest))
     print(f"Would send: {len(plan.send)} contents, {plan.characters} characters (start of each file only)")
     for reason, count in sorted(plan.withheld.items()):
@@ -140,8 +159,8 @@ def main(argv: list[str] | None = None) -> int:
     gaps = commands.add_parser("gaps", help="show where detection runs out, grouped by extension")
     gaps.add_argument("--top", type=int, default=15, help="groups shown per list")
     gaps.set_defaults(handler=_cmd_gaps)
-    ai = commands.add_parser("ai", help="show what an AI run would send (nothing is sent yet)")
-    ai.add_argument("action", choices=("plan",))
+    ai = commands.add_parser("ai", help="plan: show what an AI run would send; check: test the provider")
+    ai.add_argument("action", choices=("plan", "check"))
     ai.add_argument("--examples", type=int, default=5, help="file names to show")
     ai.set_defaults(handler=_cmd_ai)
     where = commands.add_parser("where", help="alle Versionen und Fundorte einer Datei oder Unit zeigen")

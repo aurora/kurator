@@ -5,6 +5,7 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .aisettings import AiSettings, build_ai_settings
 from .filetypes import FileTypes
 
 
@@ -18,6 +19,7 @@ class Config:
     tool_timeout_seconds: int = 300
     require_evidence: bool = True
     types: FileTypes = field(default_factory=FileTypes)
+    ai: AiSettings = field(default_factory=AiSettings)
 
     def sensitive_regexes(self) -> list[re.Pattern]:
         return [re.compile(p, re.I) for p in self.sensitive_patterns]
@@ -40,4 +42,5 @@ def load_config(path: Path | None) -> Config:
         tool_timeout_seconds=limits.get("tool_timeout_seconds", defaults.tool_timeout_seconds),
         require_evidence=bool(review.get("require_evidence", defaults.require_evidence)),
         types=FileTypes.build(data.get("kinds", {}), data.get("languages", {})),
+        ai=build_ai_settings(data.get("ai", {})),
     )

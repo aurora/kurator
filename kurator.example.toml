@@ -21,6 +21,20 @@ path_patterns = ["/LETTERS/", "/PRIVATE/", "\\.KEY$"]
 [languages]
 # S = "asm"
 
+# AI suggestions (ADR-0015). The key is never written here: name the environment variable that holds it.
+# [ai]
+# provider = "openrouter"
+# max_requests = 200
+# max_characters = 400000
+#
+# [ai.providers.openrouter]
+# protocol = "openai"
+# base_url = "https://openrouter.ai/api/v1"
+# model = "your/model"
+# api_key_env = "OPENROUTER_API_KEY"
+#
+# A local server needs no key: base_url = "http://127.0.0.1:11434/v1"
+
 [review]
 # Ask for evidence when a decision differs from the tool's proposal (ADR-0013).
 require_evidence = true

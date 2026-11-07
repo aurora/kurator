@@ -90,6 +90,9 @@ Optional and only for what rules cannot settle (ADR-0009).
 - [x] Detect personal data inside files, too: e-mail, phone and postal addresses are held back. Names and
   birth dates are not detected. Checked against the real catalog with an independent script, which found
   a street address the first version missed.
+- [x] Provider connection (`aisettings.py`, `aiclient.py`): OpenAI-style protocol over `urllib`, key from an
+  environment variable, https required except on this machine, no redirects, size and time limits. Tested
+  against a local stub server. `kurator ai check` sends one tiny question. Not yet tried against a real provider.
 - [ ] Show the expected cost before a run. The list of what would be sent exists (`kurator ai plan`).
 - [ ] Use cases: unclear authorship, project descriptions, ambiguous categories.
 - [ ] Results are proposals only, never decisions.

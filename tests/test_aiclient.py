@@ -1,0 +1,189 @@
+import json
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from kurator.aiclient import AiError, complete
+from kurator.aisettings import AiSettings, Provider
+from kurator.config import Config, load_config
+
+KEY = "sk-test-secret-123"
+
+
+def answer(text):
+    return {"choices": [{"message": {"role": "assistant", "content": text}}]}
+
+
+class Stub(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+        self.server.seen.append({"path": self.path, "headers": dict(self.headers), "body": json.loads(body)})
+        status, payload, extra = self.server.reply(self.path)
+        data = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
+        self.send_response(status)
+        for key, value in extra.items():
+            self.send_header(key, value)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        try:
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # the client gave up, as the timeout and size tests intend
+
+
+class ClientCase(unittest.TestCase):
+    def setUp(self):
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Stub)
+        self.server.seen = []
+        self.server.reply = lambda path: (200, answer('{"ok": true}'), {})
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.port = self.server.server_address[1]
+        self.env = {"TEST_KEY": KEY}
+
+    def provider(self, **changes):
+        values = dict(
+            name="local", protocol="openai", base_url=f"http://127.0.0.1:{self.port}/v1", model="m1",
+            api_key_env="TEST_KEY", json_mode=True,
+        )
+        return Provider(**{**values, **changes})
+
+    def ask(self, provider=None, **kwargs):
+        return complete(provider or self.provider(), "be brief", "hello", env=self.env, **kwargs)
+
+
+class Request(ClientCase):
+    def test_sends_one_chat_completion_with_system_and_user_text(self):
+        self.assertEqual(self.ask(), '{"ok": true}')
+        (seen,) = self.server.seen
+        self.assertEqual(seen["path"], "/v1/chat/completions")
+        body = seen["body"]
+        self.assertEqual(body["model"], "m1")
+        self.assertEqual(body["messages"], [{"role": "system", "content": "be brief"}, {"role": "user", "content": "hello"}])
+        self.assertEqual(body["temperature"], 0)
+        self.assertEqual(body["response_format"], {"type": "json_object"})
+
+    def test_key_goes_in_the_header_from_the_named_variable(self):
+        self.ask()
+        self.assertEqual(self.server.seen[0]["headers"]["Authorization"], f"Bearer {KEY}")
+
+    def test_json_mode_can_be_switched_off(self):
+        self.ask(self.provider(json_mode=False))
+        self.assertNotIn("response_format", self.server.seen[0]["body"])
+
+    def test_a_provider_without_key_sends_no_authorization(self):
+        self.ask(self.provider(api_key_env=None))
+        self.assertNotIn("Authorization", self.server.seen[0]["headers"])
+
+    def test_base_address_with_trailing_slash_works(self):
+        self.ask(self.provider(base_url=f"http://127.0.0.1:{self.port}/v1/"))
+        self.assertEqual(self.server.seen[0]["path"], "/v1/chat/completions")
+
+
+class Failures(ClientCase):
+    def fails(self, **kwargs):
+        with self.assertRaises(AiError) as caught:
+            self.ask(**kwargs)
+        self.assertNotIn(KEY, str(caught.exception))
+        return str(caught.exception)
+
+    def test_missing_variable_is_named_but_nothing_is_sent(self):
+        self.env = {}
+        self.assertIn("TEST_KEY", self.fails())
+        self.assertEqual(self.server.seen, [])
+
+    def test_http_error_is_reported_without_the_key(self):
+        self.server.reply = lambda path: (401, {"error": {"message": f"bad key {KEY}"}}, {})
+        message = self.fails()
+        self.assertIn("401", message)
+
+    def test_answer_that_is_not_json_or_has_no_text(self):
+        for payload in (b"<html>nope</html>", {"choices": []}, {"choices": [{"message": {"content": None}}]}, {"x": 1}):
+            self.server.reply = lambda path, payload=payload: (200, payload, {})
+            self.fails()
+
+    def test_redirects_are_not_followed(self):
+        self.server.reply = lambda path: (302, b"", {"Location": "http://example.invalid/steal"})
+        self.assertIn("redirect", self.fails().lower())
+        self.assertEqual(len(self.server.seen), 1)
+
+    def test_slow_answer_times_out(self):
+        def slow(path):
+            time.sleep(1.0)
+            return 200, answer("late"), {}
+
+        self.server.reply = slow
+        self.fails(timeout=0.2)
+
+    def test_connection_refused_is_an_ai_error(self):
+        self.fails(provider=self.provider(base_url="http://127.0.0.1:1/v1"))
+
+    def test_huge_answers_are_refused(self):
+        self.server.reply = lambda path: (200, answer("x" * 2_000_000), {})
+        self.fails()
+
+
+class Settings(unittest.TestCase):
+    def load(self, text):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "kurator.toml"
+            path.write_text(text, encoding="utf-8")
+            return load_config(path)
+
+    REMOTE = (
+        '[ai]\nprovider = "or"\nmax_requests = 5\nmax_characters = 1000\n'
+        '[ai.providers.or]\nprotocol = "openai"\nbase_url = "https://openrouter.ai/api/v1"\n'
+        'model = "some/model"\napi_key_env = "OPENROUTER_API_KEY"\n'
+    )
+
+    def test_default_has_no_provider(self):
+        self.assertIsNone(Config().ai.provider)
+        self.assertIsNone(load_config(None).ai.provider)
+        self.assertEqual(AiSettings().max_requests, 200)
+
+    def test_a_remote_provider_is_read(self):
+        ai = self.load(self.REMOTE).ai
+        self.assertEqual((ai.provider, ai.max_requests, ai.max_characters), ("or", 5, 1000))
+        provider = ai.providers["or"]
+        self.assertEqual(
+            (provider.protocol, provider.model, provider.api_key_env, provider.json_mode),
+            ("openai", "some/model", "OPENROUTER_API_KEY", True),
+        )
+
+    def test_a_local_provider_needs_no_key_and_may_use_http(self):
+        ai = self.load(
+            '[ai]\nprovider = "o"\n[ai.providers.o]\nprotocol = "openai"\n'
+            'base_url = "http://127.0.0.1:11434/v1"\nmodel = "llama"\n'
+        ).ai
+        self.assertIsNone(ai.providers["o"].api_key_env)
+
+    def test_mistakes_are_errors_when_loading(self):
+        remote = self.REMOTE
+        for broken in (
+            remote.replace('provider = "or"', 'provider = "missing"'),
+            remote.replace('"https://openrouter.ai', '"http://openrouter.ai'),
+            remote.replace('api_key_env = "OPENROUTER_API_KEY"\n', ""),
+            remote.replace('protocol = "openai"', 'protocol = "carrier-pigeon"'),
+            remote.replace('model = "some/model"', 'model = " "'),
+            remote.replace("max_requests = 5", "max_requests = 0"),
+        ):
+            with self.assertRaises(ValueError, msg=broken):
+                self.load(broken)
+
+    def test_no_key_value_can_be_stored_in_the_configuration(self):
+        with self.assertRaises(ValueError):
+            self.load(self.REMOTE + 'api_key = "sk-oops"\n')
+
+
+if __name__ == "__main__":
+    unittest.main()
