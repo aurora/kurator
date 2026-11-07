@@ -12,6 +12,15 @@ groups = ["Example Crew"]
 # flagged, must never reach an AI service and must never be published.
 path_patterns = ["/LETTERS/", "/PRIVATE/", "\\.KEY$"]
 
+# Teach the tool extensions it does not know. `kurator gaps` shows which ones matter most.
+# [kinds] sets the kind: compiled, executable, image, music, document, config, font, backup, text.
+[kinds]
+# MAK = "config"
+
+# [languages] sets the language, and the content then counts as source.
+[languages]
+# S = "asm"
+
 [review]
 # Ask for evidence when a decision differs from the tool's proposal (ADR-0013).
 require_evidence = true

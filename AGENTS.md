@@ -36,6 +36,14 @@ distrobox enter kurator -- python3 -I tests/test_rules.py
 ```
 
 ```bash
+distrobox enter kurator -- python3 -I tests/test_gaps.py
+```
+
+```bash
+distrobox enter kurator -- python3 -I tests/test_filetypes.py
+```
+
+```bash
 bin/kurator review
 ```
 
@@ -55,6 +63,8 @@ Add every new external tool to `scripts/setup-distrobox.sh`. It is the only list
 | `src/kurator/annotations.py` | Evidence the owner marks in a text, with its meaning (ADR-0011) |
 | `src/kurator/rules.py` | Patterns from annotations, their hits and conflicts (ADR-0012) |
 | `src/kurator/review_rules.py` | Review pages for rules, as a mixin of the server class |
+| `src/kurator/filetypes.py` | Extension tables for kinds and languages, with the configured overrides (ADR-0014) |
+| `src/kurator/gaps.py` | Contents the catalog could not name, grouped by extension |
 | `src/kurator/preview.py` | Render legacy formats safely |
 | `src/kurator/review.py` | Local web UI |
 | `src/kurator/timeline.py` | Year filter and year bar for the UI lists |

@@ -13,6 +13,7 @@ from .config import Config
 from .dating import estimate_year, marked_year
 from .db import DERIVED_TABLES
 from .decisions import apply_decisions
+from .filetypes import KINDS, extension_of as _ext
 from .pascal import looks_like_pascal, parse_pascal
 from .scan import blob_path
 
@@ -20,21 +21,6 @@ MAX_TEXT_BYTES = 4_000_000
 FIRST_PLAUSIBLE_YEAR = 1981
 SIMILARITY_THRESHOLD = 0.3
 
-SOURCE_LANGUAGES = {
-    "PAS": "pascal", "PP": "pascal", "DPR": "pascal", "INC": "include", "ASM": "asm", "A86": "asm",
-    "C": "c", "H": "c", "CPP": "cpp", "CC": "cpp", "HPP": "cpp", "BAS": "basic",
-}
-KINDS = {
-    "compiled": "TPU TPP TPW OBJ LIB OVR".split(),
-    "executable": "EXE COM SYS DLL DRV 386 OVL BIN".split(),
-    "image": "PCX GIF JPG JPEG BMP TGA LBM IFF TIF TIFF".split(),
-    "music": "MOD XM S3M DMF HSC MTM 669 IT STM MDL SAM SMP WAV VOC MID AMD".split(),
-    "document": "TXT DOC DIZ NFO ASC ANS WRI HTM HTML 1ST ME RTF LST HLP".split(),
-    "config": "CFG INI BAT PIF".split(),
-    "font": "FNT TTF FOT CHR BGI".split(),
-    "backup": "BAK OLD SAV".split(),
-}
-EXT_TO_KIND = {ext: kind for kind, exts in KINDS.items() for ext in exts}
 BACKUP_LIKE = set(KINDS["backup"]) | {"", "TMP", "$$$", "PA_"}
 
 _MARK = re.compile(
@@ -51,11 +37,6 @@ _SET_LIKELY_OWN = (
     "authorship=COALESCE((SELECT d.authorship FROM decision d WHERE d.hash=blob.hash), 'likely_own')"
 )
 _BOILERPLATE = re.compile(r"(UNIT \w+;|PROGRAM \w+;|INTERFACE|IMPLEMENTATION|BEGIN|END[.;]?|VAR|CONST|TYPE|\{|\})")
-
-
-def _ext(name: str) -> str:
-    base = name.rsplit("/", 1)[-1]
-    return base.rsplit(".", 1)[-1].upper() if "." in base else ""
 
 
 def _stem(name: str) -> str:
@@ -221,8 +202,7 @@ def _analyze_blobs(conn: sqlite3.Connection, workspace: Path, config: Config, lo
         common = counter.most_common() if counter else []
         extensions = [_ext(name) for name, _ in common]
         main_ext = next((e for e in extensions if e not in BACKUP_LIKE), extensions[0] if extensions else "")
-        language = SOURCE_LANGUAGES.get(main_ext)
-        kind = "source" if language else EXT_TO_KIND.get(main_ext)
+        kind, language = config.types.of(main_ext)
         text = None
         if blob["size"] <= MAX_TEXT_BYTES:
             data = blob_path(workspace, digest).read_bytes()

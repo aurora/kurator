@@ -47,6 +47,12 @@ Reference run, a 544 MB DOS-era archive: 13,035 files, 25,822 locations includin
 - [x] Marking form above the text and sticky, so it stays in view on long files.
 - [x] Ask for evidence when a decision differs from the proposal (ADR-0013). `[review] require_evidence`,
   on by default. Checked in a browser, except the final save (covered by tests).
+- [x] `kurator gaps`: where detection runs out (unknown, text, backups, Pascal without a declaration), grouped by
+  extension. On the real catalog, undeclared Pascal is mostly headerless programs starting with `USES`, and the
+  unknown contents are mostly data formats, not source languages.
+- [x] Extension tables move to `filetypes.py` and `kurator.toml` can extend them with `[kinds]` and
+  `[languages]` (ADR-0014). Classification of the real catalog is unchanged by default (compared on a copy).
+- [ ] Per-source text encoding (needs its own ADR: annotation offsets depend on the decoded text).
 - [ ] List decisions that differ from the proposal and have no evidence.
 - [ ] Export and import rules and their exceptions. They hold archive text, so treat them like notes.
 - [ ] Search every content once per rules page. Fine for thousands of files; add a text index if it gets slow.

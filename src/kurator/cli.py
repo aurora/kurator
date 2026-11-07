@@ -8,6 +8,7 @@ from .classify import classify
 from .config import load_config
 from .db import connect
 from .decisions import export_decisions, import_decisions
+from .gaps import GAP_KINDS, format_gaps, gaps_of_kind, undeclared_pascal
 from .report import write_report
 from .review import create_server
 from .salvage import process_all
@@ -72,6 +73,15 @@ def _cmd_decisions(args, conn, config) -> int:
     return 0
 
 
+def _cmd_gaps(args, conn, config) -> int:
+    """What the catalog could not name, so the next detection rule can target the biggest group."""
+    titles = {"unknown": "Unknown content", "text": "Text without a known extension", "backup": "Backups"}
+    for kind in GAP_KINDS:
+        print(format_gaps(titles[kind], gaps_of_kind(conn, kind), args.top), end="\n\n")
+    print(format_gaps("Pascal without a declaration", undeclared_pascal(conn), args.top))
+    return 0
+
+
 def _cmd_where(args, conn, config) -> int:
     """Shows all versions and locations of a file or unit name."""
     term = args.term.upper()
@@ -113,6 +123,9 @@ def main(argv: list[str] | None = None) -> int:
     decisions.add_argument("action", choices=("export", "import"))
     decisions.add_argument("file", type=Path)
     decisions.set_defaults(handler=_cmd_decisions)
+    gaps = commands.add_parser("gaps", help="show where detection runs out, grouped by extension")
+    gaps.add_argument("--top", type=int, default=15, help="groups shown per list")
+    gaps.set_defaults(handler=_cmd_gaps)
     where = commands.add_parser("where", help="alle Versionen und Fundorte einer Datei oder Unit zeigen")
     where.add_argument("term", help="Dateiname, Unit-Name oder Hash-Anfang")
     where.set_defaults(handler=_cmd_where)
