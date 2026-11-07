@@ -9,6 +9,11 @@ from .aisettings import AiSettings, build_ai_settings
 from .filetypes import FileTypes
 
 
+DEFAULT_CREDIT_FILES = (
+    "FILE_ID.DIZ", "DESC.SDI", "*.NFO", "README", "README.TXT", "README.1ST", "READ.ME", "INFO", "INFO.TXT",
+)
+
+
 @dataclass
 class Config:
     names: list[str] = field(default_factory=list)
@@ -20,9 +25,16 @@ class Config:
     require_evidence: bool = True
     types: FileTypes = field(default_factory=FileTypes)
     ai: AiSettings = field(default_factory=AiSettings)
+    credit_files: list[str] = field(default_factory=lambda: list(DEFAULT_CREDIT_FILES))  # ADR-0017
 
     def sensitive_regexes(self) -> list[re.Pattern]:
         return [re.compile(p, re.I) for p in self.sensitive_patterns]
+
+
+def _credit_files(value) -> list[str]:
+    if not isinstance(value, list) or not all(isinstance(v, str) and v.strip() for v in value):
+        raise ValueError("[packages] credit_files must be a list of file names or patterns")
+    return [v.strip() for v in value]
 
 
 def load_config(path: Path | None) -> Config:
@@ -43,4 +55,5 @@ def load_config(path: Path | None) -> Config:
         require_evidence=bool(review.get("require_evidence", defaults.require_evidence)),
         types=FileTypes.build(data.get("kinds", {}), data.get("languages", {})),
         ai=build_ai_settings(data.get("ai", {})),
+        credit_files=_credit_files(data.get("packages", {}).get("credit_files", defaults.credit_files)),
     )

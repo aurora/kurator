@@ -69,6 +69,12 @@ CREATE TABLE IF NOT EXISTS ai_suggestion (
     created_at TEXT NOT NULL,
     PRIMARY KEY (hash, model, prompt_version)
 );
+-- Contents the owner removed from the list of one credit document (ADR-0017). Human input, like decisions.
+CREATE TABLE IF NOT EXISTS package_exception (
+    doc_hash TEXT NOT NULL,
+    hash TEXT NOT NULL,
+    PRIMARY KEY (doc_hash, hash)
+);
 CREATE TABLE IF NOT EXISTS version_date (
     hash TEXT PRIMARY KEY,
     date TEXT NOT NULL

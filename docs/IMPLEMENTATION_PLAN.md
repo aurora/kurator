@@ -106,7 +106,12 @@ Optional and only for what rules cannot settle (ADR-0009).
   derived value, reason and quotes (highlighted in the text), and a list at `/ai`. Accepting makes `author`
   markings and decides nothing. Checked in a browser on a copy of the real catalog with the first five real
   suggestions.
-- [ ] Package credit (idea): a credit document such as FILE_ID.DIZ proposes authorship for the files in its
+- [x] Package credit, domain part (ADR-0017): `packages.py` finds what each marked credit document would cover
+  (archive, folder and nested archive rules, nearest scope wins), conflicts, confirming as decisions with a
+  note, exceptions. `kurator ai suggest` asks credit documents first. With every credit document of the real
+  catalog marked on a copy, 5 338 contents were covered in 0.2 s, the largest list 282.
+- [ ] Package credit, pages: list of documents, the list per document with checkboxes, conflicts.
+- [ ] (original idea) Package credit: a credit document such as FILE_ID.DIZ proposes authorship for the files in its
   archive or folder, including non-text content. Needs its own ADR. A rough count: 496 archives and folders
   with such a document, 5 767 contents in them, 4 962 of those without a clear proposal.
 - [ ] Show the expected cost before a run. The list of what would be sent exists (`kurator ai plan`).

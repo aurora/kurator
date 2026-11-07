@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .aiclient import AiError, Pacer, complete
 from .aigate import plan_run
+from .packages import credit_first
 from .aisuggest import derive_value, open_suggestions, planned, run_suggestions, unasked
 from .classify import classify
 from .config import load_config
@@ -113,10 +114,11 @@ def _ai_suggest(args, conn, config) -> int:
         print("No provider chosen. Set [ai] provider in kurator.toml (see kurator.example.toml).")
         return 1
     plan = plan_run(conn, config, lambda digest: text_of(args.workspace, digest))
-    todo = planned(config, unasked(conn, plan.send, provider.model), args.limit)
+    todo = planned(config, unasked(conn, credit_first(conn, plan.send, config.credit_files), provider.model), args.limit)
     host = provider.base_url.split("/")[2]
     print(f"Provider: {provider.name} ({host}), model {provider.model}")
     print(f"Would ask about {len(todo)} contents, {sum(len(c.head) for c in todo)} characters.")
+    print("Credit documents (FILE_ID.DIZ, NFO, README) come first: one answer can cover many files.")
     print("Sent: the start of each file only. No file names or paths, and no names from kurator.toml.")
     for candidate in todo[:10]:
         print(f"  {candidate.digest[:12]}  {_name_of(conn, candidate.digest)}")
