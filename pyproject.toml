@@ -3,13 +3,15 @@ name = "kurator"
 version = "0.1.0"
 description = "Erfasst und kuratiert unsortierte Datei- und Softwarearchive"
 requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
 dependencies = []
 
 [project.scripts]
 kurator = "kurator.cli:main"
 
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]

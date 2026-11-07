@@ -84,3 +84,7 @@ published. A decisions export contains hashes and your notes, but no archive con
 - [AGENTS.md](AGENTS.md): how to work on this project
 - [Implementation plan](docs/IMPLEMENTATION_PLAN.md): status and next steps
 - [Architecture decisions](docs/adr/README.md): what was decided and why
+
+## License
+
+[MIT](LICENSE)
