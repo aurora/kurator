@@ -1,5 +1,6 @@
 # Copy to kurator.toml and adapt. kurator.toml is ignored by git because it
 # describes one person's archive. The tool itself knows none of these values.
+# Every section below shows its default value.
 
 [identity]
 # Names and handles of the archive owner. A match marks a file as "own".
@@ -12,7 +13,7 @@ groups = ["Example Crew"]
 # flagged, must never reach an AI service and must never be published.
 path_patterns = ["/LETTERS/", "/PRIVATE/", "\\.KEY$"]
 
-# Teach the tool extensions it does not know. `kurator gaps` shows which ones matter most.
+# Teach the tool extensions it does not know (ADR-0014). `kurator gaps` shows which ones matter most.
 # [kinds] sets the kind: compiled, executable, image, music, document, config, font, backup, text.
 [kinds]
 # MAK = "config"
@@ -21,23 +22,29 @@ path_patterns = ["/LETTERS/", "/PRIVATE/", "\\.KEY$"]
 [languages]
 # S = "asm"
 
-# AI suggestions (ADR-0015). The key is never written here: name the environment variable that holds it.
-# [ai]
-# provider = "openrouter"
-# max_requests = 200
-# max_characters = 400000
-#
-# [ai.providers.openrouter]
-# protocol = "openai"
-# base_url = "https://openrouter.ai/api/v1"
-# model = "your/model"
-# api_key_env = "OPENROUTER_API_KEY"
-#
-# A local server needs no key: base_url = "http://127.0.0.1:11434/v1"
-
 [review]
 # Ask for evidence when a decision differs from the tool's proposal (ADR-0013).
 require_evidence = true
+
+# AI suggestions (ADR-0015). Off until a provider is chosen. The key is never written here:
+# name the environment variable that holds it, and set that variable in your shell.
+[ai]
+max_requests = 200        # most questions per run
+max_characters = 400000   # most text sent per run (the start of each file only)
+# provider = "openrouter"
+#
+# [ai.providers.openrouter]
+# protocol = "openai"                       # the OpenAI-style chat API
+# base_url = "https://openrouter.ai/api/v1" # https, except for this machine
+# model = "your/model"                      # your choice
+# api_key_env = "OPENROUTER_API_KEY"        # the NAME of the variable
+# json_mode = true                          # set false if the provider rejects a JSON answer
+#
+# A local server needs no key, for example Ollama:
+# [ai.providers.local]
+# protocol = "openai"
+# base_url = "http://127.0.0.1:11434/v1"
+# model = "your-local-model"
 
 [limits]
 max_depth = 10
