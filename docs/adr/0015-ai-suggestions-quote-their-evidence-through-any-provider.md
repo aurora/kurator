@@ -1,6 +1,6 @@
 # ADR-0015 — AI suggestions quote their evidence, through any provider
 
-- Status: Accepted
+- Status: Accepted; answer format amended by ADR-0016
 - Date: 2026-11-07
 - Deciders: Harald Lapp (owner)
 

@@ -93,6 +93,11 @@ Optional and only for what rules cannot settle (ADR-0009).
 - [x] Provider connection (`aisettings.py`, `aiclient.py`): OpenAI-style protocol over `urllib`, key from an
   environment variable, https required except on this machine, no redirects, size and time limits. Tested
   against a local stub server. `kurator ai check` sends one tiny question. Not yet tried against a real provider.
+- [x] A busy provider (429, 5xx) is asked again up to three times, obeying `Retry-After`; `min_interval_seconds`
+  keeps a pause between requests. Real providers have shown why: Mistral's free tier answered 429 at once,
+  while Google AI Studio worked (`kurator ai check`).
+- [ ] Suggestions for authorship (ADR-0015, ADR-0016): table, prompt, quote check, run with limits,
+  `kurator ai suggest`, and the accept or dismiss view.
 - [ ] Show the expected cost before a run. The list of what would be sent exists (`kurator ai plan`).
 - [ ] Use cases: unclear authorship, project descriptions, ambiguous categories.
 - [ ] Results are proposals only, never decisions.

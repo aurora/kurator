@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 PROTOCOLS = ("openai",)
 LOOPBACK = ("localhost", "127.0.0.1", "::1")
-_PROVIDER_KEYS = {"protocol", "base_url", "model", "api_key_env", "json_mode"}
+_PROVIDER_KEYS = {"protocol", "base_url", "model", "api_key_env", "json_mode", "min_interval_seconds"}
 _AI_KEYS = {"provider", "providers", "max_requests", "max_characters"}
 
 
@@ -20,6 +20,7 @@ class Provider:
     model: str
     api_key_env: str | None = None
     json_mode: bool = True  # ask for a JSON answer; switch off for a provider that rejects it
+    min_interval_seconds: float = 0  # pause between requests, for providers with a low rate limit
 
 
 @dataclass
@@ -56,7 +57,10 @@ def _provider(name: str, table: dict) -> Provider:
     api_key_env = str(table.get("api_key_env", "")).strip() or None
     if api_key_env is None and not local:
         raise ValueError(f"[ai.providers.{name}]: api_key_env is missing (the name of the environment variable)")
-    return Provider(name, protocol, base_url, model, api_key_env, bool(table.get("json_mode", True)))
+    pause = table.get("min_interval_seconds", 0)
+    if isinstance(pause, bool) or not isinstance(pause, (int, float)) or pause < 0:
+        raise ValueError(f"[ai.providers.{name}]: min_interval_seconds must be a number of at least 0")
+    return Provider(name, protocol, base_url, model, api_key_env, bool(table.get("json_mode", True)), pause)
 
 
 def build_ai_settings(table: dict) -> AiSettings:

@@ -6,14 +6,18 @@ nowhere else: not in an error message, a log or a file.
 
 import json
 import os
+import time
 import urllib.error
 import urllib.request
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 
 from .aisettings import Provider
 
 TIMEOUT_SECONDS = 60
 MAX_ANSWER_BYTES = 1_000_000
+RETRY_STATUSES = (429, 500, 502, 503, 504)
+MAX_RETRIES = 3
+MAX_WAIT_SECONDS = 60
 
 
 class AiError(Exception):
@@ -63,22 +67,58 @@ def _text_of(raw: bytes) -> str:
     return content
 
 
+class Pacer:
+    """Keeps a minimum pause between requests, for providers with a low rate limit."""
+
+    def __init__(self, min_interval: float, sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic):
+        self.min_interval, self._sleep, self._clock = min_interval, sleep, clock
+        self._last: float | None = None
+
+    def wait(self) -> None:
+        if self.min_interval > 0 and self._last is not None:
+            remaining = self.min_interval - (self._clock() - self._last)
+            if remaining > 0:
+                self._sleep(remaining)
+        self._last = self._clock()
+
+
+def _pause_before_retry(error: urllib.error.HTTPError, attempt: int) -> float:
+    """The provider's Retry-After if it sends seconds, otherwise 1, 2, 4. Never more than a minute."""
+    try:
+        wanted = float(error.headers.get("Retry-After", ""))
+    except ValueError:
+        wanted = 2 ** attempt
+    return min(max(wanted, 0), MAX_WAIT_SECONDS)
+
+
 def complete(
-    provider: Provider, system: str, user: str, *, env: Mapping[str, str] = os.environ, timeout: float = TIMEOUT_SECONDS
+    provider: Provider, system: str, user: str, *, env: Mapping[str, str] = os.environ,
+    timeout: float = TIMEOUT_SECONDS, pacer: Pacer | None = None, sleep: Callable[[float], None] = time.sleep,
 ) -> str:
-    """One question, one answer. Raises AiError and sends nothing if the key is missing."""
+    """One question, one answer. Raises AiError and sends nothing if the key is missing.
+
+    A busy provider (429 or a server error) is asked again up to three times."""
     key = _key(provider, env)
     opener = urllib.request.build_opener(_NoRedirect)
-    try:
-        with opener.open(_request(provider, system, user, key), timeout=timeout) as response:
-            raw = response.read(MAX_ANSWER_BYTES + 1)
-    except AiError:
-        raise
-    except urllib.error.HTTPError as error:
-        detail = _scrub(error.read(200).decode("utf-8", "replace"), key)
-        raise AiError(f"The provider answered HTTP {error.code}: {detail}") from None
-    except (urllib.error.URLError, TimeoutError, OSError) as error:
-        raise AiError(f"No answer from the provider: {_scrub(str(getattr(error, 'reason', error)), key)}") from None
+    for attempt in range(MAX_RETRIES + 1):
+        if pacer:
+            pacer.wait()
+        try:
+            with opener.open(_request(provider, system, user, key), timeout=timeout) as response:
+                raw = response.read(MAX_ANSWER_BYTES + 1)
+            break
+        except AiError:
+            raise
+        except urllib.error.HTTPError as error:
+            if error.code in RETRY_STATUSES and attempt < MAX_RETRIES:
+                error.close()
+                sleep(_pause_before_retry(error, attempt))
+                continue
+            detail = _scrub(error.read(200).decode("utf-8", "replace"), key)
+            error.close()
+            raise AiError(f"The provider answered HTTP {error.code}: {detail}") from None
+        except (urllib.error.URLError, TimeoutError, OSError) as error:
+            raise AiError(f"No answer from the provider: {_scrub(str(getattr(error, 'reason', error)), key)}") from None
     if len(raw) > MAX_ANSWER_BYTES:
         raise AiError("The provider's answer is larger than Kurator accepts.")
     return _text_of(raw)

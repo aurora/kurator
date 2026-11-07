@@ -39,6 +39,7 @@ max_characters = 400000   # most text sent per run (the start of each file only)
 # model = "your/model"                      # your choice
 # api_key_env = "OPENROUTER_API_KEY"        # the NAME of the variable
 # json_mode = true                          # set false if the provider rejects a JSON answer
+# min_interval_seconds = 0                  # pause between requests; raise it for a low rate limit
 #
 # A local server needs no key, for example Ollama:
 # [ai.providers.local]

@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kurator.aiclient import AiError, complete
+from kurator.aiclient import AiError, Pacer, complete
 from kurator.aisettings import AiSettings, Provider
 from kurator.config import Config, load_config
 
@@ -133,6 +133,70 @@ class Failures(ClientCase):
         self.fails()
 
 
+class Retry(ClientCase):
+    def script(self, *replies):
+        queue = list(replies)
+        self.server.reply = lambda path: queue.pop(0) if len(queue) > 1 else queue[0]
+
+    def ask_slowly(self, **kwargs):
+        self.sleeps = []
+        return self.ask(sleep=self.sleeps.append, **kwargs)
+
+    def test_a_busy_provider_is_asked_again_with_growing_pauses(self):
+        self.script((429, {"error": "slow down"}, {}), (503, {"error": "busy"}, {}), (200, answer("fine"), {}))
+        self.assertEqual(self.ask_slowly(), "fine")
+        self.assertEqual(len(self.server.seen), 3)
+        self.assertEqual(self.sleeps, [1, 2])
+
+    def test_retry_after_is_obeyed_but_capped(self):
+        self.script((429, {}, {"Retry-After": "3"}), (429, {}, {"Retry-After": "9999"}), (200, answer("ok"), {}))
+        self.ask_slowly()
+        self.assertEqual(self.sleeps, [3, 60])
+
+    def test_it_gives_up_after_three_retries(self):
+        self.script((429, {"error": "no"}, {}))
+        with self.assertRaises(AiError) as caught:
+            self.ask_slowly()
+        self.assertIn("429", str(caught.exception))
+        self.assertEqual(len(self.server.seen), 4)
+
+    def test_a_refusal_is_not_retried(self):
+        self.script((401, {"error": "bad key"}, {}))
+        with self.assertRaises(AiError):
+            self.ask_slowly()
+        self.assertEqual((len(self.server.seen), self.sleeps), (1, []))
+
+    def test_pacer_keeps_the_minimum_interval(self):
+        now = [0.0]
+        sleeps = []
+
+        def sleep(seconds):
+            sleeps.append(seconds)
+            now[0] += seconds
+
+        pacer = Pacer(2.0, sleep=sleep, clock=lambda: now[0])
+        pacer.wait()
+        now[0] = 0.5
+        pacer.wait()
+        now[0] += 5
+        pacer.wait()
+        self.assertEqual(sleeps, [1.5])
+
+    def test_pacer_without_interval_never_waits(self):
+        sleeps = []
+        pacer = Pacer(0, sleep=sleeps.append)
+        pacer.wait()
+        pacer.wait()
+        self.assertEqual(sleeps, [])
+
+    def test_the_pacer_is_used_before_every_request(self):
+        self.script((429, {}, {}), (200, answer("ok"), {}))
+        sleeps = []
+        pacer = Pacer(1.0, sleep=sleeps.append, clock=lambda: 0.0)
+        self.ask(pacer=pacer, sleep=lambda s: None)
+        self.assertEqual(sleeps, [1.0])  # the second request waits, the first has no predecessor
+
+
 class Settings(unittest.TestCase):
     def load(self, text):
         with tempfile.TemporaryDirectory() as tmp:
@@ -145,6 +209,14 @@ class Settings(unittest.TestCase):
         '[ai.providers.or]\nprotocol = "openai"\nbase_url = "https://openrouter.ai/api/v1"\n'
         'model = "some/model"\napi_key_env = "OPENROUTER_API_KEY"\n'
     )
+
+    def test_the_pause_between_requests_is_read_and_checked(self):
+        self.assertEqual(self.load(self.REMOTE).ai.providers["or"].min_interval_seconds, 0)
+        ai = self.load(self.REMOTE + "min_interval_seconds = 1.5\n").ai
+        self.assertEqual(ai.providers["or"].min_interval_seconds, 1.5)
+        for bad in ("-1", '"fast"', "true"):
+            with self.assertRaises(ValueError, msg=bad):
+                self.load(self.REMOTE + f"min_interval_seconds = {bad}\n")
 
     def test_default_has_no_provider(self):
         self.assertIsNone(Config().ai.provider)
