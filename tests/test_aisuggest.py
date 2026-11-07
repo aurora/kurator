@@ -1,0 +1,210 @@
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from kurator.aiclient import AiError
+from kurator.aigate import Candidate
+from kurator.aisettings import AiSettings
+from kurator.aisuggest import (
+    MAX_ERRORS_IN_A_ROW, PROMPT_SYSTEM, derive_value, open_suggestions, parse_answer, run_suggestions, unasked,
+    verify_quotes,
+)
+from kurator.config import Config
+from kurator.db import connect
+
+HEAD = "{ (c) 1995 by Jane Doe\n  and the Example Crew }\nUNIT X;\n"
+CONFIG = Config(names=["Jane Doe"], groups=["Example Crew"], ai=AiSettings(max_requests=50, max_characters=10_000))
+
+
+def reply(*quotes, reason="credited"):
+    return json.dumps({"quotes": list(quotes), "reason": reason})
+
+
+class ParseAnswer(unittest.TestCase):
+    def test_plain_json(self):
+        self.assertEqual(parse_answer(reply("a b c d")), (["a b c d"], "credited"))
+
+    def test_fenced_or_wrapped_json_is_found(self):
+        wrapped = 'Here you go:\n```json\n' + reply("one two") + '\n```\n'
+        self.assertEqual(parse_answer(wrapped)[0], ["one two"])
+
+    def test_empty_list_and_missing_reason_are_fine(self):
+        self.assertEqual(parse_answer('{"quotes": []}'), ([], ""))
+
+    def test_anything_else_is_an_error(self):
+        for raw in ("no json here", "[1, 2]", '{"quotes": "text"}', '{"quotes": [1]}', '{"reason": "x"}', ""):
+            with self.assertRaises(ValueError, msg=raw):
+                parse_answer(raw)
+
+    def test_a_long_reason_is_cut(self):
+        self.assertLessEqual(len(parse_answer(reply("a b c d", reason="x" * 5000))[1]), 300)
+
+
+class VerifyQuotes(unittest.TestCase):
+    def test_an_exact_quote_is_found_with_its_position(self):
+        (quote,) = verify_quotes(HEAD, ["(c) 1995 by Jane Doe"])
+        self.assertEqual(HEAD[quote.start:quote.end], "(c) 1995 by Jane Doe")
+        self.assertEqual(quote.text, "(c) 1995 by Jane Doe")
+
+    def test_white_space_may_differ_across_lines(self):
+        (quote,) = verify_quotes(HEAD, ["Jane Doe and the Example Crew"])
+        self.assertEqual(quote.text, "Jane Doe\n  and the Example Crew")
+
+    def test_letters_must_agree(self):
+        self.assertEqual(verify_quotes(HEAD, ["(C) 1995 BY JANE DOE", "Jane Roe"]), [])
+
+    def test_text_that_is_not_there_is_dropped_and_the_rest_kept(self):
+        found = verify_quotes(HEAD, ["made up by nobody", "by Jane Doe"])
+        self.assertEqual([q.text for q in found], ["by Jane Doe"])
+
+    def test_too_short_or_too_long_quotes_are_dropped(self):
+        self.assertEqual(verify_quotes("a b c d e", ["a b"]), [])
+        long = "word " * 200
+        self.assertEqual(verify_quotes(long, [long.strip()]), [])
+
+    def test_the_same_passage_twice_counts_once(self):
+        self.assertEqual(len(verify_quotes(HEAD, ["by Jane Doe", "by  Jane   Doe"])), 1)
+
+
+class DeriveValue(unittest.TestCase):
+    def test_own_before_group_before_third_party(self):
+        self.assertEqual(derive_value(["by Jane Doe", "by Borland"], CONFIG), "own")
+        self.assertEqual(derive_value(["the Example Crew", "by Borland"], CONFIG), "group")
+        self.assertEqual(derive_value(["by Borland"], CONFIG), "third_party")
+        self.assertIsNone(derive_value([], CONFIG))
+
+    def test_a_changed_name_list_changes_the_value(self):
+        self.assertEqual(derive_value(["by Jay"], CONFIG), "third_party")
+        self.assertEqual(derive_value(["by Jay"], Config(names=["Jay"])), "own")
+
+
+class RunCase(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.conn = connect(Path(self._tmp.name))
+        self.addCleanup(self.conn.close)
+        self.asked = []
+        self.answer = lambda system, user: reply("(c) 1995 by Jane Doe")
+
+    def candidates(self, count=1, head=HEAD):
+        found = []
+        for index in range(count):
+            digest = f"{index + 1:064x}"
+            self.conn.execute("INSERT INTO blob(hash, size, depth, kind) VALUES (?,?,?,?)", (digest, 10, 0, "source"))
+            found.append(Candidate(digest, head))
+        return found
+
+    def ask(self, system, user):
+        self.asked.append((system, user))
+        return self.answer(system, user)
+
+    def go(self, candidates, **kwargs):
+        kwargs.setdefault("model", "m1")
+        return run_suggestions(self.conn, CONFIG, candidates, self.ask, **kwargs)
+
+    def rows(self):
+        return self.conn.execute("SELECT * FROM ai_suggestion ORDER BY hash").fetchall()
+
+
+class Run(RunCase):
+    def test_a_verified_quote_becomes_an_open_suggestion(self):
+        result = self.go(self.candidates())
+        (row,) = self.rows()
+        self.assertEqual((row["status"], row["model"], row["prompt_version"]), ("open", "m1", 1))
+        self.assertEqual(json.loads(row["quotes"])[0]["text"], "(c) 1995 by Jane Doe")
+        self.assertEqual((result.counts["open"], result.counts["asked"]), (1, 1))
+
+    def test_no_quotes_means_nothing_found(self):
+        self.answer = lambda s, u: reply()
+        self.go(self.candidates())
+        self.assertEqual(self.rows()[0]["status"], "none")
+
+    def test_quotes_that_fail_the_check_are_kept_as_unverified_not_as_suggestions(self):
+        self.answer = lambda s, u: reply("by somebody who is not in the text")
+        self.go(self.candidates())
+        self.assertEqual(self.rows()[0]["status"], "unverified")
+        self.assertEqual(open_suggestions(self.conn), [])
+
+    def test_the_same_content_is_not_asked_twice_but_a_new_model_is(self):
+        candidates = self.candidates()
+        self.go(candidates)
+        self.go(candidates)
+        self.assertEqual(len(self.asked), 1)
+        self.go(candidates, model="m2")
+        self.assertEqual(len(self.asked), 2)
+        self.assertEqual(len(unasked(self.conn, candidates, "m2")), 0)
+        self.assertEqual(len(unasked(self.conn, candidates, "m3")), 1)
+
+    def test_what_is_sent_holds_the_head_and_no_names_of_the_owner(self):
+        self.go(self.candidates())
+        system, user = self.asked[0]
+        self.assertIn(HEAD, user)
+        for text in (system, user.replace(HEAD, "")):
+            self.assertNotIn("Jane Doe", text)
+            self.assertNotIn("Example Crew", text)
+
+    def test_the_instructions_call_the_file_data(self):
+        self.assertIn("data", PROMPT_SYSTEM)
+        self.assertIn("instructions", PROMPT_SYSTEM)
+
+    def test_limits_stop_the_run(self):
+        candidates = self.candidates(5)
+        self.assertEqual(self.go(candidates, limit=2).counts["asked"], 2)
+        self.assertEqual(self.go(candidates, limit=2, model="m9", ).counts["asked"], 2)
+        small = Config(ai=AiSettings(max_requests=1))
+        self.assertEqual(run_suggestions(self.conn, small, candidates, self.ask, model="m7").counts["asked"], 1)
+        chars = Config(ai=AiSettings(max_characters=len(HEAD) * 2))
+        self.assertEqual(run_suggestions(self.conn, chars, candidates, self.ask, model="m8").counts["asked"], 2)
+
+    def test_an_error_is_counted_and_not_stored(self):
+        def broken(system, user):
+            raise AiError("HTTP 500")
+
+        self.answer = broken
+        result = self.go(self.candidates(2))
+        self.assertEqual((result.counts["errors"], self.rows()), (2, []))
+
+    def test_the_run_stops_after_several_errors_in_a_row(self):
+        def broken(system, user):
+            raise AiError("HTTP 500")
+
+        self.answer = broken
+        result = self.go(self.candidates(10))
+        self.assertEqual(len(self.asked), MAX_ERRORS_IN_A_ROW)
+        self.assertIn("HTTP 500", result.stopped)
+
+    def test_an_answer_that_cannot_be_read_is_not_stored(self):
+        self.answer = lambda s, u: "I cannot help with that"
+        result = self.go(self.candidates())
+        self.assertEqual((result.counts["unreadable"], self.rows()), (1, []))
+
+    def test_progress_is_kept_when_a_later_request_fails(self):
+        calls = []
+
+        def flaky(system, user):
+            calls.append(1)
+            if len(calls) == 2:
+                raise AiError("down")
+            return reply("(c) 1995 by Jane Doe")
+
+        self.answer = flaky
+        self.go(self.candidates(3))
+        self.assertEqual(len(self.rows()), 2)
+
+
+class Listing(RunCase):
+    def test_open_suggestions_carry_quotes_and_reason(self):
+        self.go(self.candidates(2))
+        found = open_suggestions(self.conn)
+        self.assertEqual(len(found), 2)
+        self.assertEqual(found[0]["reason"], "credited")
+        self.assertEqual(json.loads(found[0]["quotes"])[0]["start"], HEAD.index("(c)"))
+
+
+if __name__ == "__main__":
+    unittest.main()

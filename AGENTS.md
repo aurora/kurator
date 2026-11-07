@@ -52,6 +52,10 @@ distrobox enter kurator -- python3 -I tests/test_aiclient.py
 ```
 
 ```bash
+distrobox enter kurator -- python3 -I tests/test_aisuggest.py
+```
+
+```bash
 bin/kurator review
 ```
 
@@ -75,6 +79,7 @@ Add every new external tool to `scripts/setup-distrobox.sh`. It is the only list
 | `src/kurator/aigate.py` | What may be sent to an AI provider, decided before any request (ADR-0015) |
 | `src/kurator/aisettings.py` | The `[ai]` section: providers, limits, checks on the settings |
 | `src/kurator/aiclient.py` | One question to a provider over the OpenAI-style protocol, with the key from the environment |
+| `src/kurator/aisuggest.py` | Prompt, quote check, and the run that stores AI suggestions (ADR-0015, ADR-0016) |
 | `src/kurator/gaps.py` | Contents the catalog could not name, grouped by extension |
 | `src/kurator/preview.py` | Render legacy formats safely |
 | `src/kurator/review.py` | Local web UI |

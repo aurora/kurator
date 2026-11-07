@@ -1,11 +1,13 @@
 """Command line interface of kurator."""
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
-from .aiclient import AiError, complete
+from .aiclient import AiError, Pacer, complete
 from .aigate import plan_run
+from .aisuggest import derive_value, open_suggestions, planned, run_suggestions, unasked
 from .classify import classify
 from .config import load_config
 from .db import connect
@@ -101,10 +103,76 @@ def _ai_check(config) -> int:
     return 0
 
 
+def _name_of(conn, digest: str) -> str:
+    return conn.execute("SELECT MIN(name) AS name FROM location WHERE hash=?", (digest,)).fetchone()["name"] or digest[:12]
+
+
+def _ai_suggest(args, conn, config) -> int:
+    provider = config.ai.chosen()
+    if provider is None:
+        print("No provider chosen. Set [ai] provider in kurator.toml (see kurator.example.toml).")
+        return 1
+    plan = plan_run(conn, config, lambda digest: text_of(args.workspace, digest))
+    todo = planned(config, unasked(conn, plan.send, provider.model), args.limit)
+    host = provider.base_url.split("/")[2]
+    print(f"Provider: {provider.name} ({host}), model {provider.model}")
+    print(f"Would ask about {len(todo)} contents, {sum(len(c.head) for c in todo)} characters.")
+    print("Sent: the start of each file only. No file names or paths, and no names from kurator.toml.")
+    for candidate in todo[:10]:
+        print(f"  {candidate.digest[:12]}  {_name_of(conn, candidate.digest)}")
+    if len(todo) > 10:
+        print(f"  ... {len(todo) - 10} more")
+    for reason, count in sorted(plan.withheld.items()):
+        print(f"Held back: {count} contents, {reason}")
+    print("What the provider does with the text depends on its terms. Free plans often allow training on it.")
+    if not todo:
+        print("Nothing to ask.")
+        return 0
+    if not args.yes:
+        try:
+            answer = input("Send now? [y/N] ")
+        except EOFError:
+            answer = ""
+        if answer.strip().lower() not in ("y", "yes"):
+            print("Nothing was sent.")
+            return 0
+    pacer = Pacer(provider.min_interval_seconds)
+    result = run_suggestions(
+        conn, config, todo, lambda system, user: complete(provider, system, user, pacer=pacer), provider.model,
+        log=print,
+    )
+    counts = result.counts
+    print(
+        f"Asked {counts['asked']}: {counts['open']} with verified quotes, {counts['none']} found nothing, "
+        f"{counts['unverified']} quoted text that is not in the file, {counts['unreadable']} unreadable answers, "
+        f"{counts['errors']} errors."
+    )
+    if result.stopped:
+        print(result.stopped)
+    print("See them with: kurator ai show")
+    return 1 if result.stopped else 0
+
+
+def _ai_show(conn, config) -> int:
+    rows = open_suggestions(conn)
+    for row in rows:
+        quotes = [q["text"] for q in json.loads(row["quotes"])]
+        print(f"{_name_of(conn, row['hash'])}  {derive_value(quotes, config)}  ({row['model']})")
+        print(f"  {row['reason']}")
+        for quote in quotes:
+            print(f"  > {' '.join(quote.split())[:120]}")
+    print(f"{len(rows)} open suggestions")
+    return 0
+
+
 def _cmd_ai(args, conn, config) -> int:
-    """`plan` shows what an AI run would send, `check` tests the provider. Neither sends archive content."""
+    """`plan` shows what an AI run would send, `check` tests the provider, `suggest` asks, `show` lists answers."""
     if args.action == "check":
         return _ai_check(config)
+    if args.action == "suggest":
+        return _ai_suggest(args, conn, config)
+    if args.action == "show":
+        return _ai_show(conn, config)
     plan = plan_run(conn, config, lambda digest: text_of(args.workspace, digest))
     print(f"Would send: {len(plan.send)} contents, {plan.characters} characters (start of each file only)")
     for reason, count in sorted(plan.withheld.items()):
@@ -159,9 +227,13 @@ def main(argv: list[str] | None = None) -> int:
     gaps = commands.add_parser("gaps", help="show where detection runs out, grouped by extension")
     gaps.add_argument("--top", type=int, default=15, help="groups shown per list")
     gaps.set_defaults(handler=_cmd_gaps)
-    ai = commands.add_parser("ai", help="plan: show what an AI run would send; check: test the provider")
-    ai.add_argument("action", choices=("plan", "check"))
-    ai.add_argument("--examples", type=int, default=5, help="file names to show")
+    ai = commands.add_parser(
+        "ai", help="plan: what would be sent; check: test the provider; suggest: ask; show: open suggestions"
+    )
+    ai.add_argument("action", choices=("plan", "check", "suggest", "show"))
+    ai.add_argument("--examples", type=int, default=5, help="file names to show (plan)")
+    ai.add_argument("--limit", type=int, help="ask about at most this many contents (suggest)")
+    ai.add_argument("--yes", action="store_true", help="do not ask before sending (suggest)")
     ai.set_defaults(handler=_cmd_ai)
     where = commands.add_parser("where", help="alle Versionen und Fundorte einer Datei oder Unit zeigen")
     where.add_argument("term", help="Dateiname, Unit-Name oder Hash-Anfang")

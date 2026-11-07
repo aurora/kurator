@@ -57,6 +57,18 @@ CREATE TABLE IF NOT EXISTS rule_exception (
     hash TEXT NOT NULL,
     PRIMARY KEY (rule_id, hash)
 );
+-- What an AI provider found in the start of a file (ADR-0015, ADR-0016). Asking costs money, so this is not
+-- derived data. The authorship value is not stored: it is computed from the quotes when it is shown.
+CREATE TABLE IF NOT EXISTS ai_suggestion (
+    hash TEXT NOT NULL,
+    model TEXT NOT NULL,
+    prompt_version INTEGER NOT NULL,
+    status TEXT NOT NULL,           -- open, accepted, dismissed, unverified (quotes failed the check), none
+    reason TEXT NOT NULL,
+    quotes TEXT NOT NULL,           -- JSON: the verified quotes with their range in the decoded text
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (hash, model, prompt_version)
+);
 CREATE TABLE IF NOT EXISTS version_date (
     hash TEXT PRIMARY KEY,
     date TEXT NOT NULL
