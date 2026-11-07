@@ -96,6 +96,9 @@ Optional and only for what rules cannot settle (ADR-0009).
 - [x] A busy provider (429, 5xx) is asked again up to three times, obeying `Retry-After`; `min_interval_seconds`
   keeps a pause between requests. Real providers have shown why: Mistral's free tier answered 429 at once,
   while Google AI Studio worked (`kurator ai check`).
+- [x] A used-up quota (Google's `PerDay` quota, OpenAI's `insufficient_quota`, or a wait over a minute) stops a
+  run at once with a clear message instead of retrying. The first real run on a free Google plan reached it
+  after 37 answers (14 with verified quotes). The next run continues where this one stopped.
 - [x] Suggestions for authorship (ADR-0015, ADR-0016): table `ai_suggestion`, prompt, quote check, run with
   limits and cache, `kurator ai suggest` (preview, then confirmation) and `kurator ai show`. Run end to end
   against a stub provider on a copy of the real catalog. Not run against a real provider yet.

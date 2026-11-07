@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from .aiclient import AiError
+from .aiclient import AiError, AiQuotaError
 from .aigate import Candidate
 from .annotations import MAX_MARKED, add_annotation
 from .classify import text_authorship
@@ -137,6 +137,9 @@ def run_suggestions(
         result.counts["asked"] += 1
         try:
             raw = ask(PROMPT_SYSTEM, user_text(candidate.head))
+        except AiQuotaError as error:
+            result.stopped = f"{error} Run again later: what was answered is kept, and the run continues where it stopped."
+            break
         except AiError as error:
             result.counts["errors"] += 1
             in_a_row += 1

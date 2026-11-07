@@ -6,6 +6,7 @@ nowhere else: not in an error message, a log or a file.
 
 import json
 import os
+import re
 import time
 import urllib.error
 import urllib.request
@@ -22,6 +23,10 @@ MAX_WAIT_SECONDS = 60
 
 class AiError(Exception):
     """Anything that goes wrong on the way to an answer. The message never contains the key."""
+
+
+class AiQuotaError(AiError):
+    """The provider's quota is used up. Asking again soon does not help, so a run stops."""
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -82,12 +87,28 @@ class Pacer:
         self._last = self._clock()
 
 
-def _pause_before_retry(error: urllib.error.HTTPError, attempt: int) -> float:
-    """The provider's Retry-After if it sends seconds, otherwise 1, 2, 4. Never more than a minute."""
+def _describe(error: urllib.error.HTTPError, key: str | None) -> tuple[str, bool, float | None]:
+    """The provider's message on one line, whether it says a quota is used up for the day, and the seconds
+    it asks us to wait. Providers differ, so this looks for the signs that Google and OpenAI send."""
+    body = _scrub(error.read(4000).decode("utf-8", "replace"), key)
+    message = " ".join(body.split())
+    try:
+        data = json.loads(body)
+        problem = (data[0] if isinstance(data, list) and data else data)["error"]
+        message = " ".join(str(problem.get("message", problem) if isinstance(problem, dict) else problem).split())
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+        pass
+    exhausted = bool(re.search(r"PerDay|insufficient_quota|daily", body, re.I))
+    delay = re.search(r'"retryDelay"\s*:\s*"([\d.]+)s"', body)
+    return message[:300], exhausted, float(delay.group(1)) if delay else None
+
+
+def _pause_before_retry(error: urllib.error.HTTPError, attempt: int, asked: float | None) -> float:
+    """Retry-After if the provider sends seconds, else the delay in its message, else 1, 2, 4. Max a minute."""
     try:
         wanted = float(error.headers.get("Retry-After", ""))
     except ValueError:
-        wanted = 2 ** attempt
+        wanted = asked if asked is not None else 2 ** attempt
     return min(max(wanted, 0), MAX_WAIT_SECONDS)
 
 
@@ -110,13 +131,14 @@ def complete(
         except AiError:
             raise
         except urllib.error.HTTPError as error:
-            if error.code in RETRY_STATUSES and attempt < MAX_RETRIES:
-                error.close()
-                sleep(_pause_before_retry(error, attempt))
-                continue
-            detail = _scrub(error.read(200).decode("utf-8", "replace"), key)
+            message, exhausted, asked = _describe(error, key)
             error.close()
-            raise AiError(f"The provider answered HTTP {error.code}: {detail}") from None
+            if error.code == 429 and (exhausted or (asked is not None and asked > MAX_WAIT_SECONDS)):
+                raise AiQuotaError(f"The provider's quota is used up: {message}") from None
+            if error.code in RETRY_STATUSES and attempt < MAX_RETRIES:
+                sleep(_pause_before_retry(error, attempt, asked))
+                continue
+            raise AiError(f"The provider answered HTTP {error.code}: {message}") from None
         except (urllib.error.URLError, TimeoutError, OSError) as error:
             raise AiError(f"No answer from the provider: {_scrub(str(getattr(error, 'reason', error)), key)}") from None
     if len(raw) > MAX_ANSWER_BYTES:

@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kurator.aiclient import AiError, Pacer, complete
+from kurator.aiclient import AiError, AiQuotaError, Pacer, complete
 from kurator.aisettings import AiSettings, Provider
 from kurator.config import Config, load_config
 
@@ -195,6 +195,68 @@ class Retry(ClientCase):
         pacer = Pacer(1.0, sleep=sleeps.append, clock=lambda: 0.0)
         self.ask(pacer=pacer, sleep=lambda s: None)
         self.assertEqual(sleeps, [1.0])  # the second request waits, the first has no predecessor
+
+
+GOOGLE_DAY = [{"error": {"code": 429, "message": "You exceeded your current quota, please check your plan and billing details.",
+    "status": "RESOURCE_EXHAUSTED", "details": [
+        {"@type": "type.googleapis.com/google.rpc.QuotaFailure", "violations": [
+            {"quotaMetric": "generate_content_free_tier_requests",
+             "quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]},
+        {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "34s"}]}}]
+GOOGLE_MINUTE = [{"error": {"code": 429, "message": "You exceeded your current quota.", "details": [
+    {"@type": "type.googleapis.com/google.rpc.QuotaFailure", "violations": [
+        {"quotaId": "GenerateRequestsPerMinutePerProjectPerModel-FreeTier"}]},
+    {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "7s"}]}}]
+
+
+class Quota(ClientCase):
+    def script(self, *replies):
+        queue = list(replies)
+        self.server.reply = lambda path: queue.pop(0) if len(queue) > 1 else queue[0]
+
+    def ask_slowly(self):
+        self.sleeps = []
+        return self.ask(sleep=self.sleeps.append)
+
+    def test_a_daily_quota_stops_at_once_without_retries(self):
+        self.script((429, GOOGLE_DAY, {}))
+        with self.assertRaises(AiQuotaError) as caught:
+            self.ask_slowly()
+        self.assertEqual((len(self.server.seen), self.sleeps), (1, []))
+        message = str(caught.exception)
+        self.assertIn("quota", message.lower())
+        self.assertNotIn("{", message)
+        self.assertNotIn("\n", message)
+        self.assertLessEqual(len(message), 400)
+
+    def test_a_per_minute_quota_waits_as_long_as_the_provider_says(self):
+        self.script((429, GOOGLE_MINUTE, {}), (200, answer("fine"), {}))
+        self.assertEqual(self.ask_slowly(), "fine")
+        self.assertEqual(self.sleeps, [7])
+
+    def test_a_wait_longer_than_a_minute_counts_as_used_up(self):
+        long_wait = [{"error": {"code": 429, "message": "slow", "details": [
+            {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "300s"}]}}]
+        self.script((429, long_wait, {}))
+        with self.assertRaises(AiQuotaError):
+            self.ask_slowly()
+        self.assertEqual(self.sleeps, [])
+
+    def test_openai_style_insufficient_quota_stops_at_once(self):
+        self.script((429, {"error": {"message": "You exceeded your current quota", "type": "insufficient_quota"}}, {}))
+        with self.assertRaises(AiQuotaError):
+            self.ask_slowly()
+        self.assertEqual(len(self.server.seen), 1)
+
+    def test_a_quota_error_is_an_ai_error_too(self):
+        self.assertTrue(issubclass(AiQuotaError, AiError))
+
+    def test_other_errors_show_the_provider_message_on_one_line(self):
+        self.script((400, {"error": {"message": "model not found\nsecond line"}}, {}))
+        with self.assertRaises(AiError) as caught:
+            self.ask_slowly()
+        self.assertIn("model not found second line", str(caught.exception))
+        self.assertNotIn("{", str(caught.exception))
 
 
 class Settings(unittest.TestCase):

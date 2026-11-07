@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kurator.aiclient import AiError
+from kurator.aiclient import AiError, AiQuotaError
 from kurator.annotations import annotations_of
 from kurator.aigate import Candidate
 from kurator.aisettings import AiSettings
@@ -196,6 +196,41 @@ class Run(RunCase):
         self.answer = flaky
         self.go(self.candidates(3))
         self.assertEqual(len(self.rows()), 2)
+
+
+class Quota(RunCase):
+    def test_a_used_up_quota_stops_the_run_at_once_and_keeps_what_was_answered(self):
+        calls = []
+
+        def limited(system, user):
+            calls.append(1)
+            if len(calls) == 3:
+                raise AiQuotaError("Quota used up for today.")
+            return reply("(c) 1995 by Jane Doe")
+
+        self.answer = limited
+        result = self.go(self.candidates(10))
+        self.assertEqual(len(self.asked), 3)
+        self.assertEqual(len(self.rows()), 2)
+        self.assertIn("Quota used up", result.stopped)
+        self.assertIn("again later", result.stopped)
+        self.assertEqual(result.counts["errors"], 0)
+
+    def test_the_next_run_continues_where_the_last_one_stopped(self):
+        candidates = self.candidates(4)
+        calls = []
+
+        def limited(system, user):
+            calls.append(1)
+            if len(calls) == 3:
+                raise AiQuotaError("today")
+            return reply("(c) 1995 by Jane Doe")
+
+        self.answer = limited
+        self.go(candidates)
+        self.answer = lambda s, u: reply("(c) 1995 by Jane Doe")
+        self.assertEqual(self.go(candidates).counts["asked"], 2)
+        self.assertEqual(len(self.rows()), 4)
 
 
 class Listing(RunCase):
