@@ -63,15 +63,23 @@ Reference run, a 544 MB DOS-era archive: 13,035 files, 25,822 locations includin
 
 Generate repositories from the catalog, so they can be rebuilt at any time (ADR-0006).
 
-- [ ] Prototype on two libraries with many versions. Check the history by hand with the owner.
-- [ ] One commit per version with the historical date, and the origin in the commit message.
-- [ ] Convert to UTF-8 and LF in repositories. Original bytes stay in the blob store.
+- [x] Prototype (`kurator export-git NAME... --out DIR`, `--dry-run`; ADR-0018): one repository per lineage name,
+  one commit per version, the lineage with most versions as `main` and the others as `variant-N`. Run on a copy
+  of the real catalog for GRIDLIB (22 commits on main) and SECONDLIB (9); an independent script confirmed content,
+  authorship, sensitive paths and origins for all 35 commits, and a second export gave the same commit hashes.
+  Still to do: check the history by hand with the owner.
+- [ ] (original) Prototype on two libraries with many versions. Check the history by hand with the owner.
+- [x] One commit per version with the historical date, and the origin in the commit message.
+- [x] Convert to UTF-8 and LF in repositories (decoded as cp437, a final Ctrl-Z dropped). Original bytes stay in
+  the blob store, and each commit names their SHA-256. The encoding must become a setting per source (own ADR).
 - [ ] Parallel variants become branches; define how they are detected.
 - [ ] Place third-party code in a marked folder such as `vendor/`.
 - [ ] Support both layouts: one repository per project, or a monorepo. Decide after comparing real output.
 - [ ] Applications reference the library version they were found with.
-- [ ] Exclude sensitive content and anything damaged.
-- [ ] Mark commits with estimated dates, and do not present them as exact (ADR-0010).
+- [x] Exclude sensitive content and anything damaged, and third-party code and contents without authorship.
+- [x] Mark commits with estimated dates, and do not present them as exact (ADR-0010). A year from a notice can fall
+  before the exact date of the version before it (GRIDLIB versions 11 to 15): the order comes from the lineage,
+  the dates stay as they are known.
 
 ## M4 Curated folder structure
 

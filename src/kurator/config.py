@@ -26,6 +26,7 @@ class Config:
     types: FileTypes = field(default_factory=FileTypes)
     ai: AiSettings = field(default_factory=AiSettings)
     credit_files: list[str] = field(default_factory=lambda: list(DEFAULT_CREDIT_FILES))  # ADR-0017
+    export_author: str | None = None  # "Name <address>" for generated git commits (ADR-0018)
 
     def sensitive_regexes(self) -> list[re.Pattern]:
         return [re.compile(p, re.I) for p in self.sensitive_patterns]
@@ -35,6 +36,14 @@ def _credit_files(value) -> list[str]:
     if not isinstance(value, list) or not all(isinstance(v, str) and v.strip() for v in value):
         raise ValueError("[packages] credit_files must be a list of file names or patterns")
     return [v.strip() for v in value]
+
+
+def _export_author(value) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or not re.fullmatch(r"[^<>\n]+ <[^<>\s]+>", value.strip()):
+        raise ValueError('[export] author must look like "Name <address>"')
+    return value.strip()
 
 
 def load_config(path: Path | None) -> Config:
@@ -56,4 +65,5 @@ def load_config(path: Path | None) -> Config:
         types=FileTypes.build(data.get("kinds", {}), data.get("languages", {})),
         ai=build_ai_settings(data.get("ai", {})),
         credit_files=_credit_files(data.get("packages", {}).get("credit_files", defaults.credit_files)),
+        export_author=_export_author(data.get("export", {}).get("author")),
     )

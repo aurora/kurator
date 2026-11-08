@@ -26,6 +26,10 @@ path_patterns = ["/LETTERS/", "/PRIVATE/", "\\.KEY$"]
 [packages]
 credit_files = ["FILE_ID.DIZ", "DESC.SDI", "*.NFO", "README", "README.TXT", "README.1ST", "READ.ME", "INFO", "INFO.TXT"]
 
+# The identity of the commits in generated git repositories (ADR-0018). The address may be published.
+# [export]
+# author = "Your Name <you@example.org>"
+
 [review]
 # Ask for evidence when a decision differs from the tool's proposal (ADR-0013).
 require_evidence = true

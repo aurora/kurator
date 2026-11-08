@@ -13,6 +13,7 @@ from .classify import classify
 from .config import load_config
 from .db import connect
 from .decisions import export_decisions, import_decisions
+from .gitexport import build_history, format_dry_run, safe_filename, write_repository
 from .gaps import GAP_KINDS, format_gaps, gaps_of_kind, undeclared_pascal
 from .report import write_report
 from .rules import text_of
@@ -185,6 +186,28 @@ def _cmd_ai(args, conn, config) -> int:
     return 0
 
 
+def _cmd_export_git(args, conn, config) -> int:
+    """One repository per lineage name, with one commit per version (ADR-0018)."""
+    status = 0
+    for name in args.names:
+        try:
+            history = build_history(conn, config, args.workspace, name)
+            if args.dry_run:
+                print(format_dry_run(history))
+                continue
+            target = args.out / safe_filename(name.upper())
+            write_repository(history, target, config.export_author)
+        except ValueError as error:
+            print(f"{name}: {error}")
+            status = 1
+            continue
+        commits = ", ".join(f"{len(c)} on {b}" for b, c in history.branches.items())
+        print(f"{name}: wrote {target} ({commits})")
+        for reason, count in sorted(history.skipped.items()):
+            print(f"  left out: {count} versions, {reason}")
+    return status
+
+
 def _cmd_where(args, conn, config) -> int:
     """Shows all versions and locations of a file or unit name."""
     term = args.term.upper()
@@ -237,6 +260,11 @@ def main(argv: list[str] | None = None) -> int:
     ai.add_argument("--limit", type=int, help="ask about at most this many contents (suggest)")
     ai.add_argument("--yes", action="store_true", help="do not ask before sending (suggest)")
     ai.set_defaults(handler=_cmd_ai)
+    export = commands.add_parser("export-git", help="write a git repository per lineage name, one commit per version")
+    export.add_argument("names", nargs="+", metavar="NAME", help="lineage name, for example GRIDLIB")
+    export.add_argument("--out", type=Path, default=Path("export"), help="directory for the repositories (must not hold them yet)")
+    export.add_argument("--dry-run", action="store_true", help="show the commits and what is left out, write nothing")
+    export.set_defaults(handler=_cmd_export_git)
     where = commands.add_parser("where", help="alle Versionen und Fundorte einer Datei oder Unit zeigen")
     where.add_argument("term", help="Dateiname, Unit-Name oder Hash-Anfang")
     where.set_defaults(handler=_cmd_where)

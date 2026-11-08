@@ -1,0 +1,207 @@
+"""Git export (ADR-0018): one commit per lineage version, built from the catalog and written with fast-import.
+
+The repositories are generated output. Nothing here changes the catalog. The same catalog gives the same
+commits, so a review correction shows up as a change in the commits after it.
+"""
+
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+from collections import Counter
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+
+from .classify import ESTIMATES
+from .config import Config
+from .scan import blob_path
+
+EPOCH_START = "1980-01-01T00:00:00"  # the start of the DOS file clock
+EXPORTED_AUTHORSHIP = ("own", "group", "likely_own")
+MAX_ORIGINS = 5
+MAX_NAME = 100
+
+
+@dataclass
+class Commit:
+    branch: str
+    path: str
+    content: bytes
+    message: str
+    timestamp: int
+    summary: str  # one line for the dry run
+
+
+@dataclass
+class History:
+    name: str
+    branches: dict[str, list[Commit]] = field(default_factory=dict)
+    skipped: Counter = field(default_factory=Counter)
+
+
+def to_text(data: bytes) -> bytes:
+    """cp437 to UTF-8 with LF line ends. A final Ctrl-Z, the DOS end-of-file mark, is dropped."""
+    text = data.decode("cp437").replace("\r\n", "\n")
+    return text.removesuffix("\x1a").encode("utf-8")
+
+
+def safe_filename(name: str) -> str:
+    """The last part of a name, with only letters, digits and a few signs. It is archive content: untrusted."""
+    base = re.sub(r"[^A-Za-z0-9_.+-]", "_", name.replace("\\", "/").rsplit("/", 1)[-1])
+    base = ("_" + base[1:]) if base.startswith(".") and base.strip(".") else base
+    if not base.strip("."):
+        return "unnamed"
+    return base[:MAX_NAME]
+
+
+def parse_identity(text: str | None) -> tuple[str, str]:
+    found = re.fullmatch(r"([^<>\n]+) <([^<>\s]+)>", (text or "").strip())
+    if not found:
+        raise ValueError('Set [export] author = "Name <address>" in kurator.toml.')
+    return found.group(1).strip(), found.group(2)
+
+
+def _plain(text: str) -> str:
+    """One line of archive text for a commit message: control characters become a question mark."""
+    return re.sub(r"[\x00-\x1f\x7f]", "?", text)
+
+
+def _date_of(member: sqlite3.Row, previous: int | None) -> tuple[int, str, str]:
+    """(timestamp, text for the message, short text). A date is never shown as more exact than it is."""
+    date, source = member["best_date"], member["date_source"]
+    if date and member["date_ok"] and source in ("file", "manual", *ESTIMATES):
+        stamp = int(datetime.fromisoformat(date).replace(tzinfo=timezone.utc).timestamp())
+        if source in ESTIMATES:
+            year = date[:4]
+            return stamp, f"{year} (estimated: the year comes from a notice or marking, shown as January 1st)", f"~{year}"
+        how = "set by the owner" if source == "manual" else "date of the file"
+        return stamp, f"{date}Z ({how})", date + "Z"
+    if previous is None:
+        start = int(datetime.fromisoformat(EPOCH_START).replace(tzinfo=timezone.utc).timestamp())
+        return start, "unknown (no date known; set to 1980-01-01)", "unknown"
+    return previous, "unknown (placed after the previous version)", "unknown"
+
+
+def _authorship_line(value: str, decided: bool) -> str:
+    if decided:
+        return f"{value} (decided by the owner)"
+    if value == "likely_own":
+        return "likely_own (not confirmed)"
+    return f"{value} (from notices and markings, not decided)"
+
+
+def _reason_to_skip(conn, config: Config, member: sqlite3.Row, workspace: Path) -> str | None:
+    if member["kind"] == "damaged":
+        return "damaged"
+    paths = [r["logical_path"] for r in conn.execute("SELECT logical_path FROM location WHERE hash=?", (member["hash"],))]
+    if any(pattern.search(path) for path in paths for pattern in config.sensitive_regexes()):
+        return "sensitive path"
+    if member["authorship"] == "third_party":
+        return "third-party code"
+    if member["authorship"] not in EXPORTED_AUTHORSHIP:
+        return "no authorship"
+    if not blob_path(workspace, member["hash"]).is_file():
+        return "original missing"
+    return None
+
+
+def build_history(conn: sqlite3.Connection, config: Config, workspace: Path, name: str) -> History:
+    """The commits for all lineages of this name. The lineage with the most commits is `main`, the others are
+    `variant-1`, `variant-2` and so on, by size and then by lineage number. Raises ValueError if the name is
+    unknown."""
+    families = conn.execute(
+        "SELECT id FROM family WHERE UPPER(name)=UPPER(?) ORDER BY language, lineage", (name,)
+    ).fetchall()
+    if not families:
+        raise ValueError(f"No lineage is called {name}.")
+    decided = {r["hash"] for r in conn.execute("SELECT hash FROM decision")}
+    history = History(name)
+    built = []
+    for family in families:
+        members = conn.execute(
+            """SELECT m.hash, m.seq, m.best_date, m.date_ok, m.date_source, b.kind, b.authorship
+               FROM family_member m JOIN blob b ON b.hash=m.hash WHERE m.family_id=? ORDER BY m.seq""",
+            (family["id"],),
+        ).fetchall()
+        marks = ",".join("?" * len(members))
+        names = conn.execute(
+            f"SELECT name FROM location WHERE hash IN ({marks}) GROUP BY name ORDER BY COUNT(*) DESC, name LIMIT 1",
+            [m["hash"] for m in members],
+        ).fetchone()
+        filename = safe_filename(names["name"] if names else name)
+        commits, previous = [], None
+        for number, member in enumerate(members, 1):
+            reason = _reason_to_skip(conn, config, member, workspace)
+            if reason:
+                history.skipped[reason] += 1
+                continue
+            stamp, date_text, date_short = _date_of(member, previous)
+            previous = stamp
+            origins = sorted({r["logical_path"] for r in conn.execute("SELECT logical_path FROM location WHERE hash=?", (member["hash"],))})
+            listed = [f"Origin: {_plain(origins[0])}"] + [f"        {_plain(o)}" for o in origins[1:MAX_ORIGINS]]
+            if len(origins) > MAX_ORIGINS:
+                listed.append(f"        (+{len(origins) - MAX_ORIGINS} more)")
+            value = _authorship_line(member["authorship"], member["hash"] in decided)
+            message = "\n".join([
+                f"{filename}: version {number} of {len(members)}", "", *listed, f"Date: {date_text}",
+                f"Authorship: {value}", f"Original-SHA256: {member['hash']}", "Generated-by: kurator", "",
+            ])
+            data = blob_path(workspace, member["hash"]).read_bytes()
+            summary = f"version {number}/{len(members)}  {date_short}  {value}"
+            commits.append(Commit("", filename, to_text(data), message, stamp, summary))
+        if commits:
+            built.append(commits)
+    built.sort(key=lambda commits: -len(commits))  # stable: equal sizes keep the order of language and lineage
+    for index, commits in enumerate(built):
+        branch = "main" if index == 0 else f"variant-{index}"
+        history.branches[branch] = [Commit(branch, c.path, c.content, c.message, c.timestamp, c.summary) for c in commits]
+    return history
+
+
+def format_dry_run(history: History) -> str:
+    lines = []
+    for branch, commits in history.branches.items():
+        lines.append(f"{history.name}: branch {branch}, {len(commits)} commits")
+        lines += [f"  {c.path}  {c.summary}" for c in commits]
+    if not history.branches:
+        lines.append(f"{history.name}: nothing to export")
+    for reason, count in sorted(history.skipped.items()):
+        lines.append(f"Left out: {count} versions, {reason}")
+    return "\n".join(lines)
+
+
+def _git(target: Path, *args: str, data: bytes | None = None) -> None:
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0"}
+    done = subprocess.run(["git", "-C", str(target), *args], input=data, capture_output=True, env=env)
+    if done.returncode:
+        raise ValueError(f"git {args[0]} failed: {done.stderr.decode('utf-8', 'replace').strip()[:300]}")
+
+
+def write_repository(history: History, target: Path, identity: str | None) -> None:
+    """Writes the history with `git fast-import`. The target must not exist or must be empty, and an existing
+    repository is never changed. Nothing is written if the identity is missing or there is nothing to export."""
+    name, address = parse_identity(identity)
+    if not history.branches:
+        raise ValueError(f"{history.name}: there is nothing to export.")
+    target = Path(target)
+    if target.exists() and (not target.is_dir() or any(target.iterdir())):
+        raise ValueError(f"{target} exists and is not empty. An export never changes an existing directory.")
+    created = not target.exists()
+    target.mkdir(parents=True, exist_ok=True)
+    stream = bytearray()
+    for branch, commits in history.branches.items():
+        for commit in commits:
+            message = commit.message.encode("utf-8")
+            who = f"{name} <{address}> {commit.timestamp} +0000".encode("utf-8")
+            stream += b"commit refs/heads/" + branch.encode() + b"\nauthor " + who + b"\ncommitter " + who + b"\n"
+            stream += b"data %d\n" % len(message) + message + b"\n"
+            stream += b"M 100644 inline " + commit.path.encode() + b"\ndata %d\n" % len(commit.content) + commit.content + b"\n\n"
+    try:
+        _git(target, "init", "-q", "-b", "main")
+        _git(target, "fast-import", "--quiet", data=bytes(stream))
+        _git(target, "reset", "--hard", "-q")
+    except Exception:
+        shutil.rmtree(target) if created else shutil.rmtree(target / ".git", ignore_errors=True)
+        raise
