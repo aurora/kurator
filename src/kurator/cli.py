@@ -3,6 +3,7 @@
 import argparse
 import json
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 from .aiclient import AiError, Pacer, complete
@@ -14,6 +15,7 @@ from .config import load_config
 from .db import connect
 from .decisions import export_decisions, import_decisions
 from .buildability import analyse, format_report
+from .restore import find_places, plan_snapshot, write_snapshot
 from .gitexport import build_history, format_dry_run, safe_filename, write_repository
 from .gaps import GAP_KINDS, format_gaps, gaps_of_kind, undeclared_pascal
 from .report import write_report
@@ -215,6 +217,42 @@ def _cmd_apps(args, conn, config) -> int:
     return 0
 
 
+def _date_text(timestamp: float | None) -> str:
+    return datetime.fromtimestamp(timestamp, timezone.utc).strftime("%Y-%m-%d") if timestamp else "no date"
+
+
+def _cmd_restore(args, conn, config) -> int:
+    """Writes the files of one application as found, with their original bytes, and a manifest (ADR-0019)."""
+    try:
+        places = find_places(conn, args.name)
+        if len(places) > 1 and args.place is None:
+            print(f"{args.name} was found in {len(places)} places. Choose one with --place N:")
+            for number, place in enumerate(places, 1):
+                print(f"  {number}  {place.path}  ({_date_text(place.date)})")
+            return 1
+        number = args.place or 1
+        if not 1 <= number <= len(places):
+            raise ValueError(f"--place must be between 1 and {len(places)}.")
+        choose = dict(item.partition("=")[::2] for item in args.choose)
+        snapshot = plan_snapshot(conn, config, args.workspace, places[number - 1], not args.no_companions, choose)
+        if args.dry_run:
+            for entry in snapshot.entries:
+                print(f"  {entry.rel}  {entry.how}")
+        else:
+            write_snapshot(snapshot, args.workspace, args.out)
+    except ValueError as error:
+        print(error)
+        return 1
+    verb = "would write" if args.dry_run else "wrote"
+    print(f"{verb} {len(snapshot.entries)} files{'' if args.dry_run else f' to {args.out}'}; standard units: "
+          f"{', '.join(snapshot.standard) or 'none'}")
+    for gap in snapshot.gaps:
+        print(f"  gap: {gap}")
+    if snapshot.gaps:
+        print("INCOMPLETE: nothing was made up to fill the gaps.")
+    return 0 if args.dry_run or snapshot.complete else 1
+
+
 def _cmd_where(args, conn, config) -> int:
     """Shows all versions and locations of a file or unit name."""
     term = args.term.upper()
@@ -275,6 +313,14 @@ def main(argv: list[str] | None = None) -> int:
     apps = commands.add_parser("apps", help="report: where the units of each program are, and what is missing")
     apps.add_argument("--top", type=int, default=15, help="names shown per list")
     apps.set_defaults(handler=_cmd_apps)
+    restore = commands.add_parser("restore", help="write one application as found, with the original bytes")
+    restore.add_argument("name", help="program file name, declared name, or the start of a hash")
+    restore.add_argument("--out", type=Path, default=Path("restored"), help="folder to write (must be empty or missing)")
+    restore.add_argument("--place", type=int, help="which place, if the program was found in several")
+    restore.add_argument("--choose", action="append", default=[], metavar="NAME=HASH", help="a version for a file found away from the program")
+    restore.add_argument("--no-companions", action="store_true", help="leave out the other files in the program's folder")
+    restore.add_argument("--dry-run", action="store_true", help="show what would be written, write nothing")
+    restore.set_defaults(handler=_cmd_restore)
     where = commands.add_parser("where", help="alle Versionen und Fundorte einer Datei oder Unit zeigen")
     where.add_argument("term", help="Dateiname, Unit-Name oder Hash-Anfang")
     where.set_defaults(handler=_cmd_where)

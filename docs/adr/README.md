@@ -25,6 +25,7 @@ Template: Status · Context · Decision · Consequences · Alternatives · Relat
 | [0016](0016-the-model-finds-quotes-and-kurator-derives-the-value.md) | The model finds quotes, Kurator derives the value | Accepted |
 | [0017](0017-package-credit-proposes-authorship-for-the-files-around-it.md) | Package credit proposes authorship for the files around it | Accepted |
 | [0018](0018-git-export-one-commit-per-lineage-version.md) | Git export: one commit per lineage version | Accepted |
+| [0019](0019-restore-an-application-folder-with-the-original-bytes.md) | Restore an application folder with the original bytes | Accepted |
 
 ## Numbering
 

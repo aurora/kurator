@@ -10,3 +10,5 @@ __pycache__/
 *.egg-info/
 # Generated git repositories hold archive content (ADR-0018)
 export/
+# Restored application folders hold archive content (ADR-0019)
+restored/

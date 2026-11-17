@@ -36,7 +36,7 @@ class CatalogCase(unittest.TestCase):
         self.conn = connect(self.ws)
         self.addCleanup(self.conn.close)
 
-    def put(self, path, kind="source", data=b"", language="pascal", decl=None, uses=None, decl_name=None, source="s"):
+    def put(self, path, kind="source", data=b"x", language="pascal", decl=None, uses=None, decl_name=None, source="s"):
         digest = hashlib.sha256(path.encode()).hexdigest()
         target = blob_path(self.ws, digest)
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -124,6 +124,11 @@ class Resolution(CatalogCase):
         analysis = self.analysis()
         self.assertEqual((analysis.elsewhere_single, analysis.elsewhere_many), (1, 1))
         self.assertIn("1 have one possible content and 1 have several", format_report(analysis, top=5))
+
+    def test_an_empty_file_does_not_count_as_a_unit(self):
+        self.program("T/P.RAR!MAIN.PAS", ["EMPTY"])
+        self.put("T/P.RAR!EMPTY.PAS", data=b"", decl="unit", uses=[])
+        self.assertEqual(dict(self.analysis().units), {"missing": 1})
 
     def test_a_nested_archive_is_part_of_the_outer_archive(self):
         self.program("T/P.RAR!MAIN.PAS", ["INNER"])

@@ -80,6 +80,12 @@ Generate repositories from the catalog, so they can be rebuilt at any time (ADR-
   On the real catalog: 3 005 places, 86% self-contained, 543 unit references found only elsewhere in the
   same source and 541 of them with several versions to choose from, 28 found nowhere. Checked with an
   independent recount that gave the same numbers.
+- [x] `kurator restore NAME --out DIR` (ADR-0019): one place where a program was found, with its units, includes
+  and objects followed from there, plus the other files of its folder, written with the original bytes and a
+  MANIFEST.TXT. Versions found away from the program are chosen by date, never guessed; empty files are not
+  versions. Restored DOTTY.PAS from the real catalog: 56 files, every hash and the version choice rechecked by a
+  separate script. A sample of 34 places was complete in 88% of the cases.
+- [ ] Build a restored folder with the old compiler in an emulator (not part of Kurator; the manifest is the input).
 - [ ] Support both layouts: one repository per project, or a monorepo. Decide after comparing real output.
 - [ ] Applications reference the library version they were found with.
 - [x] Exclude sensitive content and anything damaged, and third-party code and contents without authorship.

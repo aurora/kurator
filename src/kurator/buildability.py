@@ -41,6 +41,15 @@ class Analysis:
     elsewhere_many: int = 0  # ... where several contents (versions) have it
 
 
+def locate(source: str, path: str) -> tuple[str, str | None, str, list[str]]:
+    """(source, archive or None, folder inside it, the archive and the archives that hold it)."""
+    if "!" not in path:
+        return source, None, path.rsplit("/", 1)[0] if "/" in path else "", []
+    container, inner = path.rsplit("!", 1)
+    ancestors = [path[:i] for i, char in enumerate(path) if char == "!"]
+    return source, container, inner.rsplit("/", 1)[0] if "/" in inner else "", ancestors
+
+
 class _Index:
     """The names of files by folder and by archive, so a lookup costs one dictionary access."""
 
@@ -50,24 +59,18 @@ class _Index:
         self.anywhere: set[str] = set()
         self.in_source: dict[str, set[str]] = defaultdict(set)
         self.contents: dict[str, set[str]] = defaultdict(set)  # file name -> the contents that carry it
-        for row in conn.execute("SELECT hash, source, logical_path, name FROM location"):
+        # An empty file is no unit and no include: the compiler gets nothing from it.
+        for row in conn.execute(
+            "SELECT l.hash, l.source, l.logical_path, l.name FROM location l JOIN blob b ON b.hash=l.hash WHERE b.size>0"
+        ):
             name = row["name"].upper()
-            source, container, folder, ancestors = self.place(row["source"], row["logical_path"])
+            source, container, folder, ancestors = locate(row["source"], row["logical_path"])
             self.folder[(source, container, folder)].add(name)
             for ancestor in ancestors:
                 self.container[(source, ancestor)].add(name)
             self.anywhere.add(name)
             self.in_source[source].add(name)
             self.contents[name].add(row["hash"])
-
-    @staticmethod
-    def place(source: str, path: str) -> tuple[str, str | None, str, list[str]]:
-        """(source, archive or None, folder inside it, the archive and the archives that hold it)."""
-        if "!" not in path:
-            return source, None, path.rsplit("/", 1)[0] if "/" in path else "", []
-        container, inner = path.rsplit("!", 1)
-        ancestors = [path[:i] for i, char in enumerate(path) if char == "!"]
-        return source, container, inner.rsplit("/", 1)[0] if "/" in inner else "", ancestors
 
     def find(self, names: tuple[str, ...], source: str, container: str | None, folder: str) -> str | None:
         if any(n in self.folder.get((source, container, folder), ()) for n in names):
@@ -134,7 +137,7 @@ def analyse(conn: sqlite3.Connection, config: Config, workspace: Path) -> Analys
         result.instances += 1
         result.with_header += program["decl_kind"] == "program"
         result.without_header += program["decl_kind"] is None
-        source, container, folder, _ = index.place(program["source"], program["logical_path"])
+        source, container, folder, _ = locate(program["source"], program["logical_path"])
         scope = (source, container, folder)
         gaps = set()
         for unit in (name.upper() for name in json.loads(program["uses"])):
