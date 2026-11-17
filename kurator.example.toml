@@ -30,6 +30,13 @@ credit_files = ["FILE_ID.DIZ", "DESC.SDI", "*.NFO", "README", "README.TXT", "REA
 # [export]
 # author = "Your Name <you@example.org>"
 
+# Units that come with the compiler, so a `uses` of them needs no file in the archive. This is the default
+# for Borland Pascal 7; add the units of another compiler here.
+[build]
+standard_units = ["SYSTEM", "CRT", "DOS", "GRAPH", "OVERLAY", "PRINTER", "STRINGS", "OBJECTS", "MEMORY", "DRIVERS",
+                  "VIEWS", "MENUS", "DIALOGS", "APP", "STDDLG", "MSGBOX", "COLORSEL", "HISTLIST", "VALIDATE",
+                  "EDITORS", "HELPFILE", "WINCRT", "WINDOS", "WINPRN", "GRAPH3", "TURBO3"]
+
 [review]
 # Ask for evidence when a decision differs from the tool's proposal (ADR-0013).
 require_evidence = true

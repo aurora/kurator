@@ -64,6 +64,10 @@ distrobox enter kurator -- python3 -I tests/test_gitexport.py
 ```
 
 ```bash
+distrobox enter kurator -- python3 -I tests/test_buildability.py
+```
+
+```bash
 bin/kurator review
 ```
 
@@ -92,6 +96,7 @@ Add every new external tool to `scripts/setup-distrobox.sh`. It is the only list
 | `src/kurator/packages.py` | Package credit: what a credit document would cover, conflicts, confirming (ADR-0017) |
 | `src/kurator/review_packages.py` | Review pages for package credit: documents, list per document, confirm and remove; a mixin |
 | `src/kurator/gitexport.py` | Git repositories from lineages: one commit per version, written with fast-import (ADR-0018) |
+| `src/kurator/buildability.py` | Report: where the units, includes and objects of each program are, and what is missing |
 | `src/kurator/gaps.py` | Contents the catalog could not name, grouped by extension |
 | `src/kurator/preview.py` | Render legacy formats safely |
 | `src/kurator/review.py` | Local web UI |

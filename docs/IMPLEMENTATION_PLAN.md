@@ -74,6 +74,12 @@ Generate repositories from the catalog, so they can be rebuilt at any time (ADR-
   the blob store, and each commit names their SHA-256. The encoding must become a setting per source (own ADR).
 - [ ] Parallel variants become branches; define how they are detected.
 - [ ] Place third-party code in a marked folder such as `vendor/`.
+- [x] Report `kurator apps`: for every place a program was found, where its units, includes and objects lie
+  (beside it, in its archive, in the same source, in another one, nowhere), with a configurable list of
+  standard units (`[build] standard_units`). A unit is found by its file name, as the compiler does.
+  On the real catalog: 3 005 places, 86% self-contained, 543 unit references found only elsewhere in the
+  same source and 541 of them with several versions to choose from, 28 found nowhere. Checked with an
+  independent recount that gave the same numbers.
 - [ ] Support both layouts: one repository per project, or a monorepo. Decide after comparing real output.
 - [ ] Applications reference the library version they were found with.
 - [x] Exclude sensitive content and anything damaged, and third-party code and contents without authorship.

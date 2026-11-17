@@ -43,3 +43,17 @@ def parse_pascal(text: str) -> PascalInfo:
         decl.group(2).upper() if decl else None,
         uses,
     )
+
+
+_DIRECTIVE = re.compile(r"(?:\{|\(\*)\$(I|INCLUDE|L|LINK)[ \t]+([^\s}*]+)", re.I)
+
+
+def directives(text: str) -> tuple[list[str], list[str]]:
+    """The files that `{$I name}` includes and `{$L name}` links. Switches such as `{$I+}` are not files."""
+    includes, objects = [], []
+    for kind, name in _DIRECTIVE.findall(text):
+        name = name.strip("'\"")
+        target = includes if kind.upper() in ("I", "INCLUDE") else objects
+        if name and name not in target:
+            target.append(name)
+    return includes, objects

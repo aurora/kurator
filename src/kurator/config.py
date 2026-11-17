@@ -14,6 +14,14 @@ DEFAULT_CREDIT_FILES = (
 )
 
 
+# Units that come with the compiler, so a `uses` of them needs no file in the archive (Borland Pascal 7).
+DEFAULT_STANDARD_UNITS = (
+    "SYSTEM", "CRT", "DOS", "GRAPH", "OVERLAY", "PRINTER", "STRINGS", "OBJECTS", "MEMORY", "DRIVERS", "VIEWS",
+    "MENUS", "DIALOGS", "APP", "STDDLG", "MSGBOX", "COLORSEL", "HISTLIST", "VALIDATE", "EDITORS", "HELPFILE",
+    "WINCRT", "WINDOS", "WINPRN", "GRAPH3", "TURBO3",
+)
+
+
 @dataclass
 class Config:
     names: list[str] = field(default_factory=list)
@@ -26,6 +34,7 @@ class Config:
     types: FileTypes = field(default_factory=FileTypes)
     ai: AiSettings = field(default_factory=AiSettings)
     credit_files: list[str] = field(default_factory=lambda: list(DEFAULT_CREDIT_FILES))  # ADR-0017
+    standard_units: list[str] = field(default_factory=lambda: list(DEFAULT_STANDARD_UNITS))
     export_author: str | None = None  # "Name <address>" for generated git commits (ADR-0018)
 
     def sensitive_regexes(self) -> list[re.Pattern]:
@@ -35,6 +44,12 @@ class Config:
 def _credit_files(value) -> list[str]:
     if not isinstance(value, list) or not all(isinstance(v, str) and v.strip() for v in value):
         raise ValueError("[packages] credit_files must be a list of file names or patterns")
+    return [v.strip() for v in value]
+
+
+def _names_list(value, label: str) -> list[str]:
+    if not isinstance(value, list) or not all(isinstance(v, str) and v.strip() for v in value):
+        raise ValueError(f"{label} must be a list of names")
     return [v.strip() for v in value]
 
 
@@ -65,5 +80,6 @@ def load_config(path: Path | None) -> Config:
         types=FileTypes.build(data.get("kinds", {}), data.get("languages", {})),
         ai=build_ai_settings(data.get("ai", {})),
         credit_files=_credit_files(data.get("packages", {}).get("credit_files", defaults.credit_files)),
+        standard_units=[u.upper() for u in _names_list(data.get("build", {}).get("standard_units", defaults.standard_units), "[build] standard_units")],
         export_author=_export_author(data.get("export", {}).get("author")),
     )

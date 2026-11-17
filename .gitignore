@@ -8,3 +8,5 @@ decisions.json
 __pycache__/
 *.pyc
 *.egg-info/
+# Generated git repositories hold archive content (ADR-0018)
+export/
