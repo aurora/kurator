@@ -95,6 +95,12 @@ Generate repositories from the catalog, so they can be rebuilt at any time (ADR-
 
 ## M4 Curated folder structure
 
+- [x] Report `kurator coverage`: contents by kind and authorship, how many unknown ones lie in the scope of a credit
+  document, where the others are, and which file names different contents share. On the real catalog: 10 268
+  unknown (apart from 380 credit documents), 4 151 reachable through a credit document and 6 117 not; 796 places
+  hold those 6 117, the biggest being a FreeDOS tree. Rechecked with an independent recount: same numbers.
+- [ ] Rules by path for whole trees (for example everything below one folder is third-party system files), with
+  a list to confirm, like the rules by text. The report suggests they would settle most of the 6 117.
 - [ ] Configurable target categories, with defaults for own projects, libraries, third-party code,
   software, documents, letters, images, music and operating system files.
 - [ ] Rule-based placement with proposals the owner confirms in the review UI.

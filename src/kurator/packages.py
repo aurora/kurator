@@ -101,8 +101,10 @@ def _name_of(conn: sqlite3.Connection, digest: str) -> str:
     return (row["name"] if row else None) or digest[:12]
 
 
-def find_offers(conn: sqlite3.Connection, config: Config) -> Offers:
-    """Every credit document with a marking, the contents it would cover, and the conflicts."""
+def _reach(conn: sqlite3.Connection, config: Config, with_evidence: bool) -> tuple[dict, dict]:
+    """(content -> the credit documents whose nearest scope reaches it, document -> its value). Decided,
+    marked and damaged contents and the documents themselves are left out. With `with_evidence`, only
+    documents that carry a marking count, but every document still shadows the scope it sits in."""
     locations = conn.execute("SELECT hash, source, logical_path, name FROM location").fetchall()
     documents = {r["hash"] for r in locations if is_credit_name(r["name"], config.credit_files)}
     docs_in_scope = defaultdict(set)
@@ -117,8 +119,6 @@ def find_offers(conn: sqlite3.Connection, config: Config) -> Offers:
     skip |= {r["hash"] for r in conn.execute("SELECT hash FROM annotation WHERE meaning IN ('owner','author')")}
     skip |= {r["hash"] for r in conn.execute("SELECT hash FROM blob WHERE kind='damaged'")}
     skip |= documents
-    kinds = {r["hash"]: r["kind"] for r in conn.execute("SELECT hash, kind FROM blob")}
-    exceptions = {(r["doc_hash"], r["hash"]) for r in conn.execute("SELECT doc_hash, hash FROM package_exception")}
 
     reached = defaultdict(set)  # content -> {document hash}
     for row in locations:
@@ -130,7 +130,21 @@ def find_offers(conn: sqlite3.Connection, config: Config) -> Offers:
         best = max(_nearest(scope) for scope in covering)
         for scope in covering:
             if _nearest(scope) == best:
-                reached[row["hash"]] |= {doc for doc in docs_in_scope[scope] if values[doc]}
+                reached[row["hash"]] |= {doc for doc in docs_in_scope[scope] if values[doc] or not with_evidence}
+    return reached, values
+
+
+def credit_reach(conn: sqlite3.Connection, config: Config) -> dict[str, set[str]]:
+    """The contents that lie in the scope of some credit document, marked or not, and which documents."""
+    reached, _ = _reach(conn, config, with_evidence=False)
+    return {digest: docs for digest, docs in reached.items() if docs}
+
+
+def find_offers(conn: sqlite3.Connection, config: Config) -> Offers:
+    """Every credit document with a marking, the contents it would cover, and the conflicts."""
+    reached, values = _reach(conn, config, with_evidence=True)
+    kinds = {r["hash"]: r["kind"] for r in conn.execute("SELECT hash, kind FROM blob")}
+    exceptions = {(r["doc_hash"], r["hash"]) for r in conn.execute("SELECT doc_hash, hash FROM package_exception")}
 
     result, per_doc = Offers(), defaultdict(list)
     for digest, docs in sorted(reached.items()):

@@ -72,6 +72,10 @@ distrobox enter kurator -- python3 -I tests/test_restore.py
 ```
 
 ```bash
+distrobox enter kurator -- python3 -I tests/test_coverage.py
+```
+
+```bash
 bin/kurator review
 ```
 
@@ -102,6 +106,7 @@ Add every new external tool to `scripts/setup-distrobox.sh`. It is the only list
 | `src/kurator/gitexport.py` | Git repositories from lineages: one commit per version, written with fast-import (ADR-0018) |
 | `src/kurator/buildability.py` | Report: where the units, includes and objects of each program are, and what is missing |
 | `src/kurator/restore.py` | Restore an application folder with the original bytes and a manifest (ADR-0019) |
+| `src/kurator/coverage.py` | Report: how far kinds, authorship and credit documents settle the catalog, and where the rest lies |
 | `src/kurator/gaps.py` | Contents the catalog could not name, grouped by extension |
 | `src/kurator/preview.py` | Render legacy formats safely |
 | `src/kurator/review.py` | Local web UI |

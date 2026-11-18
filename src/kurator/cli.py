@@ -15,6 +15,7 @@ from .config import load_config
 from .db import connect
 from .decisions import export_decisions, import_decisions
 from .buildability import analyse, format_report
+from .coverage import analyse as analyse_coverage, format_report as format_coverage
 from .restore import find_places, plan_snapshot, write_snapshot
 from .gitexport import build_history, format_dry_run, safe_filename, write_repository
 from .gaps import GAP_KINDS, format_gaps, gaps_of_kind, undeclared_pascal
@@ -253,6 +254,12 @@ def _cmd_restore(args, conn, config) -> int:
     return 0 if args.dry_run or snapshot.complete else 1
 
 
+def _cmd_coverage(args, conn, config) -> int:
+    """How much of the catalog has a kind, an origin and a place to belong, as a base for a curated archive."""
+    print(format_coverage(analyse_coverage(conn, config), args.top))
+    return 0
+
+
 def _cmd_where(args, conn, config) -> int:
     """Shows all versions and locations of a file or unit name."""
     term = args.term.upper()
@@ -321,6 +328,9 @@ def main(argv: list[str] | None = None) -> int:
     restore.add_argument("--no-companions", action="store_true", help="leave out the other files in the program's folder")
     restore.add_argument("--dry-run", action="store_true", help="show what would be written, write nothing")
     restore.set_defaults(handler=_cmd_restore)
+    coverage = commands.add_parser("coverage", help="report: how far kinds, authorship and packages settle the catalog")
+    coverage.add_argument("--top", type=int, default=15, help="places shown")
+    coverage.set_defaults(handler=_cmd_coverage)
     where = commands.add_parser("where", help="alle Versionen und Fundorte einer Datei oder Unit zeigen")
     where.add_argument("term", help="Dateiname, Unit-Name oder Hash-Anfang")
     where.set_defaults(handler=_cmd_where)
