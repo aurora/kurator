@@ -810,10 +810,10 @@ def make_handler(app: App, port_holder: list[int]):
     pages = {
         "/": app.page_queue, "/family": app.page_family, "/blob": app.page_blob, "/preview": app.page_preview, "/diff": app.page_diff,
         "/browse": app.page_browse, "/damaged": app.page_damaged,
-        "/decide-check": app.page_decide_check, "/ai": app.page_ai, "/packages": app.page_packages, "/tidy": app.page_tidy, "/tidy-rule": app.page_tidy_rule, "/package": app.page_package, "/rules": app.page_rules, "/rule": app.page_rule, "/rule-new": app.page_rule_new,
+        "/decide-check": app.page_decide_check, "/ai": app.page_ai, "/packages": app.page_packages, "/tidy": app.page_tidy, "/tidy-packages": app.page_tidy_packages, "/tidy-package": app.page_tidy_package, "/tidy-rule": app.page_tidy_rule, "/package": app.page_package, "/rules": app.page_rules, "/rule": app.page_rule, "/rule-new": app.page_rule_new,
     }
     actions = {
-        "/tidy-confirm": app.action_tidy_confirm, "/tidy-reject": app.action_tidy_reject, "/tidy-restore": app.action_tidy_restore, "/tidy-undo": app.action_tidy_undo, "/package-confirm": app.action_package_confirm, "/package-reject": app.action_package_reject, "/package-restore": app.action_package_restore, "/ai-ask": app.action_ai_ask, "/ai-accept": app.action_ai_accept, "/ai-dismiss": app.action_ai_dismiss, "/decide": app.action_decide, "/date": app.action_date, "/split": app.action_split, "/merge": app.action_merge,
+        "/tidy-pkg-confirm": app.action_tidy_pkg_confirm, "/tidy-pkg-reject": app.action_tidy_pkg_reject, "/tidy-pkg-restore": app.action_tidy_pkg_restore, "/tidy-pkg-undo": app.action_tidy_pkg_undo, "/tidy-confirm": app.action_tidy_confirm, "/tidy-reject": app.action_tidy_reject, "/tidy-restore": app.action_tidy_restore, "/tidy-undo": app.action_tidy_undo, "/package-confirm": app.action_package_confirm, "/package-reject": app.action_package_reject, "/package-restore": app.action_package_restore, "/ai-ask": app.action_ai_ask, "/ai-accept": app.action_ai_accept, "/ai-dismiss": app.action_ai_dismiss, "/decide": app.action_decide, "/date": app.action_date, "/split": app.action_split, "/merge": app.action_merge,
         "/annotate": app.action_annotate, "/unannotate": app.action_unannotate,
         "/rule-create": app.action_rule_create, "/rule-confirm": app.action_rule_confirm, "/rule-reject": app.action_rule_reject,
         "/rule-restore": app.action_rule_restore, "/rule-delete": app.action_rule_delete,

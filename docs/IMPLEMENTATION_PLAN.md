@@ -110,7 +110,16 @@ Generate repositories from the catalog, so they can be rebuilt at any time (ADR-
 - [x] Review pages for tidy rules (`review_tidy.py`): `/tidy` lists the rules with open, placed and removed counts,
   `/tidy-rule` shows the hits by kind with checkboxes and the path each would get; confirm, remove, restore and
   take back. Checked in a browser on a copy of the real catalog: 138 hits, 3 unchecked, 135 placed, then taken back.
-- [ ] Proposals by authorship, kind and package (projects, libraries, third-party by publisher), and the publisher list.
+- [x] Proposals by package (`tidypackages.py`, pages `/tidy-packages` and `/tidy-package`, `kurator tidy packages`): an
+  archive or folder is a package; what it mostly holds and who wrote it propose a folder (own project, third-party
+  under its publisher, music, graphics, documents). `[publishers]` joins spellings, `[tidy.categories]` changes the
+  templates, and packages that would share a folder are told apart by the parts of their paths that differ. On the
+  real catalog: 593 packages with a proposal (10 041 contents), 542 without (3 411). A separate classification of
+  all 1 135 packages gave the same result, and no content is in two packages. Checked in a browser on a copy.
+- [ ] Libraries: a unit that several programs use is proposed as a library, not as part of one project.
+- [ ] A way to rename a proposed folder (project and package names), and to build the publisher list from the
+  most common marking texts.
+- [ ] (original) Proposals by authorship, kind and package.
 - [ ] (original) Rules by path for whole trees (for example everything below one folder is third-party system files), with
   a list to confirm, like the rules by text. The report suggests they would settle most of the 6 117.
 - [ ] Configurable target categories, with defaults for own projects, libraries, third-party code,

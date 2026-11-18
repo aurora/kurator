@@ -18,6 +18,7 @@ from .decisions import export_decisions, import_decisions
 from .buildability import analyse, format_report
 from .coverage import analyse as analyse_coverage, format_report as format_coverage
 from .tidy import compile_rules, confirm_hits, exception_count, find_hits, undo_rule
+from .tidypackages import find_packages
 from .tidywrite import format_plan, plan_tree, write_tree
 from .restore import find_places, plan_snapshot, write_snapshot
 from .gitexport import build_history, format_dry_run, safe_filename, write_repository
@@ -282,6 +283,19 @@ def _cmd_tidy(args, conn, config) -> int:
             write_tree(plan, args.workspace, args.out)
             print(f"wrote {len(plan.items)} files to {args.out}")
             return 0
+        if args.action == "packages":
+            packages = find_packages(conn, config)
+            proposed = [p for p in packages if p.category]
+            print(f"{len(proposed)} packages have a proposal ({sum(len(p.items) for p in proposed)} contents), "
+                  f"{len(packages) - len(proposed)} have none ({sum(len(p.items) for p in packages if not p.category)} contents).")
+            folders = Counter()
+            for package in proposed:
+                folders[package.category.split("/")[0]] += len(package.items)
+            for name, count in folders.most_common():
+                print(f"  {name:<20}{count:>7} contents")
+            for package in proposed[:args.examples]:
+                print(f"  {len(package.items):>5}  {package.label}  ->  {package.category}  ({package.reason})")
+            return 0
         if args.action == "rules":
             if not rules:
                 print("No rules yet. Add [[tidy.rules]] with a pattern and a category to kurator.toml (see kurator.example.toml).")
@@ -382,8 +396,8 @@ def main(argv: list[str] | None = None) -> int:
     coverage = commands.add_parser("coverage", help="report: how far kinds, authorship and packages settle the catalog")
     coverage.add_argument("--top", type=int, default=15, help="places shown")
     coverage.set_defaults(handler=_cmd_coverage)
-    tidy = commands.add_parser("tidy", help="path rules and the tidy archive: rules, confirm N, undo N, build --out DIR")
-    tidy.add_argument("action", choices=("rules", "confirm", "undo", "build"))
+    tidy = commands.add_parser("tidy", help="the tidy archive: rules, packages, confirm N, undo N, build --out DIR")
+    tidy.add_argument("action", choices=("rules", "packages", "confirm", "undo", "build"))
     tidy.add_argument("number", nargs="?", type=int, help="the rule, as numbered by `tidy rules`")
     tidy.add_argument("--out", type=Path, default=Path("tidy"), help="folder to write (must be empty or missing)")
     tidy.add_argument("--examples", type=int, default=5, help="hits shown per rule")

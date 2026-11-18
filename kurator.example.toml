@@ -44,6 +44,20 @@ standard_units = ["SYSTEM", "CRT", "DOS", "GRAPH", "OVERLAY", "PRINTER", "STRING
 # pattern = "SOME/TREE/**"
 # category = "System/Some product"
 
+# Publishers of third-party code (ADR-0020): a name, and the spellings that belong to it. A package whose markings
+# or credit document mention one of them goes to Third-party/<name>/...; others to Third-party/_unknown/...
+# [publishers]
+# "Example Corp" = ["Example Corporation", "Example Corp.", "ExCorp"]
+
+# Where a package goes when its contents decide it. {package} and {publisher} are filled in. Set only what you
+# want to change; these are the defaults.
+# [tidy.categories]
+# own_projects = "Own/Projects/{package}"
+# third_party = "Third-party/{publisher}/{package}"
+# music = "Music/{package}"
+# graphics = "Graphics/{package}"
+# documents = "Documents/{package}"
+
 [review]
 # Ask for evidence when a decision differs from the tool's proposal (ADR-0013).
 require_evidence = true

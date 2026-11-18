@@ -1188,6 +1188,104 @@ class TidyPagesCase(unittest.TestCase):
         self.assertIn("No open hits", self.get("/tidy-rule?n=1"))
 
 
+class TidyPackagePagesCase(unittest.TestCase):
+    """ADR-0020: a package proposes a folder from what it holds, and the owner confirms the list."""
+
+    request, get, hash_of, authorship = ReviewCase.request, ReviewCase.get, ReviewCase.hash_of, ReviewCase.authorship
+
+    def setUp(self):
+        ReviewCase.setUp(self)
+        self.lib = self.hash_of("A/LIB.PAS")
+        self.helper = self.hash_of("A/HELPER.PAS")
+        self.other = self.hash_of("B/LIB.PAS")
+
+    PACKAGE = "/tidy-package?s=t&p=A%2F"
+
+    def post(self, path, hashes=(), **extra):
+        form = {"s": "t", "p": "A/", "h": list(hashes), **extra}
+        return self.request("POST", path, form)
+
+    def placement(self, digest):
+        conn = connect(self.ws)
+        try:
+            return conn.execute("SELECT folder, rel, basis FROM placement WHERE hash=?", (digest,)).fetchone()
+        finally:
+            conn.close()
+
+    def test_the_list_shows_packages_with_their_proposed_folder(self):
+        page = self.get("/tidy-packages")
+        self.assertIn('href="/tidy-package?s=t&amp;p=A%2F"', page)
+        self.assertIn("Own/Projects/A", page)
+        self.assertIn("Proposals by package", self.get("/tidy"))
+
+    def test_the_package_page_lists_its_contents_with_the_path_they_would_get(self):
+        page = self.get(self.PACKAGE)
+        self.assertIn(f'name="h" value="{self.lib}"', page)
+        self.assertIn(f'name="h" value="{self.helper}"', page)
+        self.assertNotIn(f'name="h" value="{self.other}"', page)
+        self.assertIn("Own/Projects/A/LIB.PAS", page)
+        self.assertIn('action="/tidy-pkg-confirm"', page)
+
+    def test_confirming_places_the_checked_contents_and_says_so(self):
+        response, _ = self.post("/tidy-pkg-confirm", [self.lib])
+        self.assertEqual(response.status, 303)
+        row = self.placement(self.lib)
+        self.assertEqual((row["folder"], row["rel"]), ("Own/Projects/A", "LIB.PAS"))
+        self.assertIsNone(self.placement(self.helper))
+        page = self.get(response.getheader("Location"))
+        self.assertIn("1 placed", page)
+        self.assertNotIn(f'name="h" value="{self.lib}"', page)
+
+    def test_contents_of_other_packages_are_skipped(self):
+        response, _ = self.post("/tidy-pkg-confirm", [self.helper, self.other])
+        self.assertIsNone(self.placement(self.other))
+        self.assertIn("1 skipped", self.get(response.getheader("Location")))
+
+    def test_removing_restoring_and_taking_back(self):
+        self.post("/tidy-pkg-reject", [self.helper])
+        self.assertNotIn(f'name="h" value="{self.helper}"', self.get(self.PACKAGE))
+        self.assertIn("Restore 1 removed", self.get(self.PACKAGE))
+        self.post("/tidy-pkg-restore")
+        self.assertIn(f'name="h" value="{self.helper}"', self.get(self.PACKAGE))
+        self.post("/tidy-pkg-confirm", [self.lib])
+        self.assertIn("Take back 1", self.get(self.PACKAGE))
+        response, _ = self.post("/tidy-pkg-undo")
+        self.assertIsNone(self.placement(self.lib))
+        self.assertIn("Took back 1 placements", self.get(response.getheader("Location")))
+
+    def test_a_package_without_a_proposal_shows_its_contents_but_cannot_be_confirmed(self):
+        page = self.get("/tidy-package?s=t&p=D%2F")
+        self.assertIn("No proposal", page)
+        self.assertNotIn('action="/tidy-pkg-confirm"', page)
+        nohint = self.hash_of("D/NOHINT.PAS")
+        self.assertEqual(self.request("POST", "/tidy-pkg-confirm", {"s": "t", "p": "D/", "h": [nohint]})[0].status, 400)
+
+    def test_an_unknown_or_finished_package_is_a_page_not_an_error(self):
+        self.assertIn("Nothing left", self.get("/tidy-package?s=t&p=NOPE%2F"))
+
+    def test_bad_input_is_refused(self):
+        self.assertEqual(self.post("/tidy-pkg-confirm", [])[0].status, 400)
+        self.assertEqual(self.post("/tidy-pkg-confirm", ["zz"])[0].status, 400)
+        self.assertEqual(self.post("/tidy-pkg-confirm", [self.lib], p="NOPE/")[0].status, 400)
+        self.assertEqual(self.request("POST", "/tidy-pkg-confirm", {"h": [self.lib]})[0].status, 400)
+        self.assertEqual(self.request("GET", "/tidy-package")[0].status, 400)
+        self.assertIsNone(self.placement(self.lib))
+
+    def test_the_names_of_packages_are_escaped(self):
+        conn = connect(self.ws)
+        digest = hashlib.sha256(b"markup").hexdigest()
+        conn.execute("INSERT INTO blob(hash, size, depth, kind, authorship) VALUES (?,?,?,?,?)", (digest, 6, 0, "source", "own"))
+        conn.execute(
+            "INSERT INTO location(hash, source, logical_path, name, mtime, date_ok, depth) VALUES (?,?,?,?,?,?,?)",
+            (digest, "t", "<i>x</i>/M.PAS", "M.PAS", None, 0, 0),
+        )
+        conn.commit()
+        conn.close()
+        for page in (self.get("/tidy-packages"), self.get("/tidy-package?s=t&p=%3Ci%3Ex%3C%2Fi%3E%2F")):
+            self.assertNotIn("<i>x</i>", page)
+            self.assertIn("&lt;i&gt;x&lt;/i&gt;", page)
+
+
 class PackagePagesCase(unittest.TestCase):
     """ADR-0017: a marked credit document offers the files around it, and the owner confirms the list."""
 
