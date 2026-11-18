@@ -92,6 +92,10 @@ distrobox enter kurator -- python3 -I tests/test_tidypackages.py
 ```
 
 ```bash
+distrobox enter kurator -- python3 -I tests/test_tidylibraries.py
+```
+
+```bash
 bin/kurator review
 ```
 
@@ -128,6 +132,7 @@ Add every new external tool to `scripts/setup-distrobox.sh`. It is the only list
 | `src/kurator/tidywrite.py` | Writes the tidy tree with the original bytes and a manifest (ADR-0020) |
 | `src/kurator/review_tidy.py` | Review pages for the tidy rules: list, hits per rule, confirm, remove, take back; a mixin |
 | `src/kurator/tidypackages.py` | Proposals by package for the tidy archive: what a package holds, its publisher, confirming (ADR-0020) |
+| `src/kurator/tidylibraries.py` | Libraries for the tidy archive: own units that several programs use, in numbered version folders (ADR-0020) |
 | `src/kurator/gaps.py` | Contents the catalog could not name, grouped by extension |
 | `src/kurator/preview.py` | Render legacy formats safely |
 | `src/kurator/review.py` | Local web UI |

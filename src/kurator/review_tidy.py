@@ -10,6 +10,9 @@ from urllib.parse import urlencode
 from .tidy import (
     clear_exceptions, compile_rules, confirm_hits, exception_count, find_hits, placed_count, reject_hits, undo_rule,
 )
+from .tidylibraries import (
+    clear_library_exceptions, confirm_library, find_libraries, get_library, library_counts, reject_library, undo_library,
+)
 from .tidypackages import (
     clear_package_exceptions, confirm_package, find_packages, get_package, package_counts, reject_package, undo_package,
 )
@@ -47,6 +50,11 @@ class TidyPages:
             )
         total = conn.execute("SELECT COUNT(*) FROM placement").fetchone()[0]
         proposed = [p for p in find_packages(conn, self.config) if p.category]
+        libraries = find_libraries(conn, self.config)
+        by_library = (
+            f'<p><a href="/tidy-libraries">Libraries</a>: {len(libraries)} units that several programs use, with '
+            f'{sum(len(l.versions) for l in libraries)} versions. They are kept apart from the projects.</p>'
+        )
         by_package = (
             f'<p><a href="/tidy-packages">Proposals by package</a>: {len(proposed)} packages with {sum(len(p.items) for p in proposed)} '
             f'contents. They follow what the catalog knows: kind, authorship and the publisher.</p>'
@@ -60,7 +68,7 @@ class TidyPages:
         )
         return self.layout(
             "Tidy", f'<h1>Tidy archive</h1><p class="muted">{total} contents are placed. '
-            f'<code>kurator tidy build --out DIR</code> writes the tree.</p>{by_package}<h2>Rules by path</h2>{table}',
+            f'<code>kurator tidy build --out DIR</code> writes the tree.</p>{by_library}{by_package}<h2>Rules by path</h2>{table}',
         )
 
     def _tidy_flash(self, query) -> str:
@@ -233,3 +241,83 @@ class TidyPages:
     def action_tidy_pkg_undo(self, conn, form) -> str:
         source, label, _ = self._tidy_package(form, conn)
         return self._tidy_pkg_url(source, label, took_back=undo_package(conn, source, label))
+
+    # ---- Libraries ----
+
+    def page_tidy_libraries(self, conn, query) -> str:
+        libraries = find_libraries(conn, self.config)
+        rows = "".join(
+            f'<tr><td class="mono"><a href="{e(self._tidy_lib_url(lib.name))}">{e(lib.name)}</a></td>'
+            f'<td class="num">{lib.users}</td><td class="num">{len(lib.versions)}</td><td class="mono">{e(lib.category)}</td></tr>'
+            for lib in libraries
+        )
+        table = (
+            '<div class="tablewrap"><table><thead><tr><th>Unit</th><th>Used by programs</th><th>Versions</th>'
+            f'<th>Proposed folder</th></tr></thead><tbody>{rows}</tbody></table></div>'
+            if rows else '<p class="muted">No library yet. A unit becomes one when several programs use it and it has own versions.</p>'
+        )
+        return self.layout("Tidy libraries", (
+            f'<p><a href="/tidy">Tidy</a></p><h1>Libraries</h1><p class="muted">Own units that '
+            f'{self.config.library_min_programs} or more programs use. Each version lies in a numbered folder, '
+            f'and no project takes them along.</p>{table}'
+        ))
+
+    @staticmethod
+    def _tidy_lib_url(name: str, **extra) -> str:
+        return "/tidy-library?" + urlencode({"n": name, **extra})
+
+    def _tidy_library(self, values: dict, conn):
+        name = values.get("n", "")
+        if not name:
+            raise BadRequest("Name the library.")
+        return name, get_library(conn, self.config, name)
+
+    def page_tidy_library(self, conn, query) -> str:
+        name, library = self._tidy_library(query, conn)
+        back, flash = '<p><a href="/tidy-libraries">All libraries</a></p>', self._tidy_flash(query)
+        if library is None:
+            return self.layout("Tidy library", f'{back}{flash}<p class="muted">Nothing left to place for this library.</p>')
+        rows = "".join(
+            f'<tr><td><input type="checkbox" name="h" value="{v.hash}" checked></td><td class="mono">{e(v.label)}</td>'
+            f'<td class="mono"><a href="/blob?h={v.hash}">{e(v.path)}</a></td><td class="muted">{e(v.authorship or "unknown")}</td>'
+            f'<td class="muted">{e((v.date or "")[:10])}</td><td class="mono muted">{e(library.category + "/" + v.rel)}</td></tr>'
+            for v in library.versions[:SHOWN_ITEMS]
+        )
+        placed, removed = library_counts(conn, library.name)
+        hidden = f'<input type="hidden" name="n" value="{e(library.name)}">'
+        extras = ""
+        if removed:
+            extras += f'<form class="inline" method="post" action="/tidy-lib-restore">{hidden}<button>Restore {removed} removed</button></form> '
+        if placed:
+            extras += f'<form class="inline" method="post" action="/tidy-lib-undo">{hidden}<button class="third_party">Take back {placed} placed</button></form>'
+        return self.layout("Tidy library", (
+            f'{back}<h1 class="mono">{e(library.name)}</h1>'
+            f'<p>Used by {library.users} programs. Proposed folder <strong class="mono">{e(library.category)}</strong>. The number '
+            f'is the place of a version in its lineage. Versions of a second lineage lie in <code>variant-N</code> folders.</p>{flash}'
+            f'<form method="post" action="/tidy-lib-confirm">{hidden}<div class="tablewrap"><table><thead><tr><th></th><th>Folder</th>'
+            f'<th>First place</th><th>Authorship</th><th>Date</th><th>Goes to</th></tr></thead><tbody>{rows}</tbody></table></div>'
+            f'<p><button class="own big" formaction="/tidy-lib-confirm">Confirm checked</button> '
+            f'<button formaction="/tidy-lib-reject">Remove checked</button></p></form><p>{extras}</p>'
+        ))
+
+    def action_tidy_lib_confirm(self, conn, form) -> str:
+        name, _ = self._tidy_library(form, conn)
+        try:
+            placed, skipped = confirm_library(conn, self.config, name, hashes_of(form))
+        except ValueError as error:
+            raise BadRequest(str(error)) from error
+        return self._tidy_lib_url(name, placed=placed, skipped=skipped)
+
+    def action_tidy_lib_reject(self, conn, form) -> str:
+        name, _ = self._tidy_library(form, conn)
+        reject_library(conn, name, hashes_of(form))
+        return self._tidy_lib_url(name)
+
+    def action_tidy_lib_restore(self, conn, form) -> str:
+        name, _ = self._tidy_library(form, conn)
+        clear_library_exceptions(conn, name)
+        return self._tidy_lib_url(name)
+
+    def action_tidy_lib_undo(self, conn, form) -> str:
+        name, _ = self._tidy_library(form, conn)
+        return self._tidy_lib_url(name, took_back=undo_library(conn, name))

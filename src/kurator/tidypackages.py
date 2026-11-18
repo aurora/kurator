@@ -14,6 +14,7 @@ from .config import Config
 from .packages import credit_reach
 from .paths import split_place
 from .restore import safe_rel
+from .tidylibraries import library_members
 
 CODE = ("source", "compiled", "executable", "config")
 MEDIA = {"music": ("music",), "graphics": ("image", "font"), "documents": ("document", "text")}
@@ -87,7 +88,7 @@ def _decide(package: Package, config: Config, texts: list[str]) -> None:
 
 def _format(package: Package, config: Config, name: str) -> None:
     package.category = config.tidy_categories[package.key].format(
-        package=safe_rel(name), publisher=safe_rel(package.publisher or UNKNOWN_PUBLISHER)
+        package=safe_rel(name), publisher=safe_rel(package.publisher or UNKNOWN_PUBLISHER), library=safe_rel(name)
     )
 
 
@@ -123,6 +124,7 @@ def find_packages(conn: sqlite3.Connection, config: Config) -> list[Package]:
     rejected = defaultdict(set)
     for r in conn.execute("SELECT rule, hash FROM tidy_exception WHERE rule LIKE 'package %'"):
         rejected[r["rule"]].add(r["hash"])
+    reserved = library_members(conn, config)  # versions of units that several programs use: they go to a library
     blobs = {r["hash"]: r for r in conn.execute("SELECT hash, kind, authorship FROM blob")}
     spots = defaultdict(list)
     for r in conn.execute("SELECT hash, source, logical_path FROM location ORDER BY logical_path, source"):
@@ -132,7 +134,7 @@ def find_packages(conn: sqlite3.Connection, config: Config) -> list[Package]:
     members = defaultdict(list)
     for digest, places in spots.items():
         blob = blobs.get(digest)
-        if blob is None or blob["kind"] == "damaged" or digest in placed:
+        if blob is None or blob["kind"] == "damaged" or digest in placed or digest in reserved:
             continue
         if any(p.search(s["logical_path"]) for s in places for p in patterns):
             continue

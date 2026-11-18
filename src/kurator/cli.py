@@ -18,6 +18,7 @@ from .decisions import export_decisions, import_decisions
 from .buildability import analyse, format_report
 from .coverage import analyse as analyse_coverage, format_report as format_coverage
 from .tidy import compile_rules, confirm_hits, exception_count, find_hits, undo_rule
+from .tidylibraries import find_libraries
 from .tidypackages import find_packages
 from .tidywrite import format_plan, plan_tree, write_tree
 from .restore import find_places, plan_snapshot, write_snapshot
@@ -283,6 +284,13 @@ def _cmd_tidy(args, conn, config) -> int:
             write_tree(plan, args.workspace, args.out)
             print(f"wrote {len(plan.items)} files to {args.out}")
             return 0
+        if args.action == "libraries":
+            libraries = find_libraries(conn, config)
+            print(f"{len(libraries)} libraries, {sum(len(l.versions) for l in libraries)} versions "
+                  f"(units that {config.library_min_programs} or more programs use)")
+            for library in libraries[:args.examples]:
+                print(f"  {library.name:<14}{len(library.versions):>4} versions, used by {library.users} programs  ->  {library.category}")
+            return 0
         if args.action == "packages":
             packages = find_packages(conn, config)
             proposed = [p for p in packages if p.category]
@@ -396,8 +404,8 @@ def main(argv: list[str] | None = None) -> int:
     coverage = commands.add_parser("coverage", help="report: how far kinds, authorship and packages settle the catalog")
     coverage.add_argument("--top", type=int, default=15, help="places shown")
     coverage.set_defaults(handler=_cmd_coverage)
-    tidy = commands.add_parser("tidy", help="the tidy archive: rules, packages, confirm N, undo N, build --out DIR")
-    tidy.add_argument("action", choices=("rules", "packages", "confirm", "undo", "build"))
+    tidy = commands.add_parser("tidy", help="the tidy archive: rules, packages, libraries, confirm N, undo N, build --out DIR")
+    tidy.add_argument("action", choices=("rules", "packages", "libraries", "confirm", "undo", "build"))
     tidy.add_argument("number", nargs="?", type=int, help="the rule, as numbered by `tidy rules`")
     tidy.add_argument("--out", type=Path, default=Path("tidy"), help="folder to write (must be empty or missing)")
     tidy.add_argument("--examples", type=int, default=5, help="hits shown per rule")

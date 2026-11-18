@@ -49,9 +49,14 @@ standard_units = ["SYSTEM", "CRT", "DOS", "GRAPH", "OVERLAY", "PRINTER", "STRING
 # [publishers]
 # "Example Corp" = ["Example Corporation", "Example Corp.", "ExCorp"]
 
+# A unit that this many programs use is proposed as a library; 0 turns libraries off.
+# [tidy]
+# library_min_programs = 2
+
 # Where a package goes when its contents decide it. {package} and {publisher} are filled in. Set only what you
 # want to change; these are the defaults.
 # [tidy.categories]
+# own_libraries = "Own/Libraries/{library}"
 # own_projects = "Own/Projects/{package}"
 # third_party = "Third-party/{publisher}/{package}"
 # music = "Music/{package}"

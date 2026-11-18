@@ -22,9 +22,10 @@ DEFAULT_STANDARD_UNITS = (
 )
 
 
-# Where a package goes when its contents decide it (ADR-0020). {package} and {publisher} are filled in.
+# Where a package goes when its contents decide it (ADR-0020). {package}, {publisher} and {library} are filled in.
 DEFAULT_TIDY_CATEGORIES = {
     "own_projects": "Own/Projects/{package}",
+    "own_libraries": "Own/Libraries/{library}",
     "third_party": "Third-party/{publisher}/{package}",
     "music": "Music/{package}",
     "graphics": "Graphics/{package}",
@@ -45,6 +46,7 @@ class Config:
     ai: AiSettings = field(default_factory=AiSettings)
     credit_files: list[str] = field(default_factory=lambda: list(DEFAULT_CREDIT_FILES))  # ADR-0017
     standard_units: list[str] = field(default_factory=lambda: list(DEFAULT_STANDARD_UNITS))
+    library_min_programs: int = 2  # a unit that this many programs use is proposed as a library; 0 turns it off
     tidy_categories: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_TIDY_CATEGORIES))
     publishers: dict[str, list[str]] = field(default_factory=dict)  # canonical name -> spellings (ADR-0020)
     tidy_rules: list[dict] = field(default_factory=list)  # [[tidy.rules]]: pattern and category (ADR-0020)
@@ -73,6 +75,12 @@ def _category_path(text: str, label: str) -> str:
     return "/".join(p for p in parts if p)
 
 
+def _library_min(value) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError("[tidy] library_min_programs must be a whole number, 0 or more")
+    return value
+
+
 def _tidy_categories(value) -> dict[str, str]:
     """The folder templates for packages. A key that is not set keeps its default."""
     if not isinstance(value, dict):
@@ -84,9 +92,9 @@ def _tidy_categories(value) -> dict[str, str]:
     for key, template in value.items():
         if not isinstance(template, str):
             raise ValueError(f"[tidy.categories] {key} must be text")
-        left = re.sub(r"\{(package|publisher)\}", "", template)
+        left = re.sub(r"\{(package|publisher|library)\}", "", template)
         if "{" in left or "}" in left:
-            raise ValueError(f"[tidy.categories] {key}: only {{package}} and {{publisher}} can be used")
+            raise ValueError(f"[tidy.categories] {key}: only {{package}}, {{publisher}} and {{library}} can be used")
         chosen[key] = _category_path(template, f"[tidy.categories] {key}")
     return chosen
 
@@ -147,6 +155,7 @@ def load_config(path: Path | None) -> Config:
         ai=build_ai_settings(data.get("ai", {})),
         credit_files=_credit_files(data.get("packages", {}).get("credit_files", defaults.credit_files)),
         standard_units=[u.upper() for u in _names_list(data.get("build", {}).get("standard_units", defaults.standard_units), "[build] standard_units")],
+        library_min_programs=_library_min(data.get("tidy", {}).get("library_min_programs", defaults.library_min_programs)),
         tidy_categories=_tidy_categories(data.get("tidy", {}).get("categories", {})),
         publishers=_publishers(data.get("publishers", {})),
         tidy_rules=_tidy_rules(data.get("tidy", {}).get("rules", [])),

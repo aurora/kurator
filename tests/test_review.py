@@ -1286,6 +1286,126 @@ class TidyPackagePagesCase(unittest.TestCase):
             self.assertIn("&lt;i&gt;x&lt;/i&gt;", page)
 
 
+class TidyLibraryPagesCase(unittest.TestCase):
+    """ADR-0020: an own unit that several programs use is kept apart from the projects."""
+
+    request, get, hash_of, authorship = ReviewCase.request, ReviewCase.get, ReviewCase.hash_of, ReviewCase.authorship
+
+    def setUp(self):
+        ReviewCase.setUp(self)
+        self.a = self.hash_of("A/LIB.PAS")
+        self.b = self.hash_of("B/LIB.PAS")
+        for number in (1, 2):
+            self.program(f"P/APP{number}.PAS", ["LIB", "<B>"])
+        conn = connect(self.ws)
+        seq = {r["hash"]: r["seq"] for r in conn.execute("SELECT hash, seq FROM family_member")}
+        conn.close()
+        self.first, self.second = sorted((self.a, self.b), key=lambda digest: seq[digest])  # the order of the lineage
+
+    def program(self, path, uses):
+        digest = hashlib.sha256(path.encode()).hexdigest()
+        conn = connect(self.ws)
+        conn.execute("INSERT INTO blob(hash, size, depth, kind, authorship) VALUES (?,?,?,?,?)", (digest, 5, 0, "source", "own"))
+        conn.execute(
+            "INSERT INTO location(hash, source, logical_path, name, mtime, date_ok, depth) VALUES (?,?,?,?,?,?,?)",
+            (digest, "t", path, path.rsplit("/", 1)[-1], None, 0, 0),
+        )
+        conn.execute("INSERT INTO pascal_module(hash, decl_kind, decl_name, uses) VALUES (?,?,?,?)", (digest, "program", path, json.dumps(uses)))
+        conn.commit()
+        conn.close()
+
+    LIBRARY = "/tidy-library?n=LIB"
+
+    def post(self, path, hashes=(), **extra):
+        return self.request("POST", path, {"n": "LIB", "h": list(hashes), **extra})
+
+    def placement(self, digest):
+        conn = connect(self.ws)
+        try:
+            return conn.execute("SELECT folder, rel, basis FROM placement WHERE hash=?", (digest,)).fetchone()
+        finally:
+            conn.close()
+
+    def test_the_list_shows_the_library_with_its_users_and_versions(self):
+        page = self.get("/tidy-libraries")
+        self.assertIn('href="/tidy-library?n=LIB"', page)
+        self.assertIn("Own/Libraries/LIB", page)
+        self.assertIn("Libraries", self.get("/tidy"))
+        self.assertRegex(page, r'<td class="num">2</td><td class="num">2</td>')
+
+    def test_the_library_page_lists_the_versions_in_numbered_folders(self):
+        page = self.get(self.LIBRARY)
+        for digest in (self.a, self.b):
+            self.assertIn(f'name="h" value="{digest}"', page)
+        self.assertIn("Own/Libraries/LIB/01/LIB.PAS", page)
+        self.assertIn("Own/Libraries/LIB/02/LIB.PAS", page)
+        self.assertLess(page.index(self.first), page.index(self.second))
+        self.assertIn('action="/tidy-lib-confirm"', page)
+
+    def test_confirming_places_the_checked_versions_and_says_so(self):
+        response, _ = self.post("/tidy-lib-confirm", [self.second])
+        self.assertEqual(response.status, 303)
+        row = self.placement(self.second)
+        self.assertEqual((row["folder"], row["rel"]), ("Own/Libraries/LIB", "02/LIB.PAS"))
+        self.assertIsNone(self.placement(self.first))
+        page = self.get(response.getheader("Location"))
+        self.assertIn("1 placed", page)
+        self.assertNotIn(f'name="h" value="{self.second}"', page)
+
+    def test_the_number_of_a_version_does_not_change_when_another_is_placed(self):
+        self.post("/tidy-lib-confirm", [self.first])
+        self.assertIn("Own/Libraries/LIB/02/LIB.PAS", self.get(self.LIBRARY))
+
+    def test_contents_that_are_not_versions_are_skipped(self):
+        outside = self.hash_of("D/NOHINT.PAS")
+        response, _ = self.post("/tidy-lib-confirm", [self.a, outside])
+        self.assertIsNone(self.placement(outside))
+        self.assertIn("1 skipped", self.get(response.getheader("Location")))
+
+    def test_removing_restoring_and_taking_back(self):
+        self.post("/tidy-lib-reject", [self.a])
+        self.assertNotIn(f'name="h" value="{self.a}"', self.get(self.LIBRARY))
+        self.assertIn("Restore 1 removed", self.get(self.LIBRARY))
+        self.post("/tidy-lib-restore")
+        self.assertIn(f'name="h" value="{self.a}"', self.get(self.LIBRARY))
+        self.post("/tidy-lib-confirm", [self.b])
+        self.assertIn("Take back 1", self.get(self.LIBRARY))
+        response, _ = self.post("/tidy-lib-undo")
+        self.assertIsNone(self.placement(self.b))
+        self.assertIn("Took back 1 placements", self.get(response.getheader("Location")))
+
+    def test_a_version_that_a_library_takes_is_no_longer_offered_with_its_project(self):
+        page = self.get("/tidy-packages")
+        self.assertNotIn(f'href="/tidy-package?s=t&amp;p=B%2F"', page)
+
+    def test_an_unknown_or_finished_library_is_a_page_not_an_error(self):
+        self.assertIn("Nothing left", self.get("/tidy-library?n=NOPE"))
+        self.post("/tidy-lib-confirm", [self.a, self.b])
+        self.assertIn("Nothing left", self.get(self.LIBRARY))
+
+    def test_bad_input_is_refused(self):
+        self.assertEqual(self.post("/tidy-lib-confirm", [])[0].status, 400)
+        self.assertEqual(self.post("/tidy-lib-confirm", ["zz"])[0].status, 400)
+        self.assertEqual(self.post("/tidy-lib-confirm", [self.a], n="NOPE")[0].status, 400)
+        self.assertEqual(self.request("POST", "/tidy-lib-confirm", {"h": [self.a]})[0].status, 400)
+        self.assertEqual(self.request("GET", "/tidy-library")[0].status, 400)
+        self.assertIsNone(self.placement(self.a))
+
+    def test_names_from_the_catalog_are_escaped(self):
+        conn = connect(self.ws)
+        digest = hashlib.sha256(b"markup unit").hexdigest()
+        conn.execute("INSERT INTO blob(hash, size, depth, kind, authorship) VALUES (?,?,?,?,?)", (digest, 11, 0, "source", "own"))
+        conn.execute(
+            "INSERT INTO location(hash, source, logical_path, name, mtime, date_ok, depth) VALUES (?,?,?,?,?,?,?)",
+            (digest, "t", "U/<B>.PAS", "<B>.PAS", None, 0, 0),
+        )
+        conn.commit()
+        conn.close()
+        for page in (self.get("/tidy-libraries"), self.get("/tidy-library?n=%3CB%3E")):
+            self.assertNotIn("<B>", page)
+            self.assertIn("&lt;B&gt;", page)
+
+
 class PackagePagesCase(unittest.TestCase):
     """ADR-0017: a marked credit document offers the files around it, and the owner confirms the list."""
 

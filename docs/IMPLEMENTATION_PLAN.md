@@ -116,7 +116,12 @@ Generate repositories from the catalog, so they can be rebuilt at any time (ADR-
   templates, and packages that would share a folder are told apart by the parts of their paths that differ. On the
   real catalog: 593 packages with a proposal (10 041 contents), 542 without (3 411). A separate classification of
   all 1 135 packages gave the same result, and no content is in two packages. Checked in a browser on a copy.
-- [ ] Libraries: a unit that several programs use is proposed as a library, not as part of one project.
+- [x] Libraries (`tidylibraries.py`, pages `/tidy-libraries` and `/tidy-library`, `kurator tidy libraries`): a unit that
+  `[tidy] library_min_programs` (default 2) programs use is proposed as a library when it has own versions. Each
+  version lies in a numbered folder (`Own/Libraries/GRIDLIB/07/GRIDLIB.PAS`) in the order of its lineage, a second
+  lineage in `variant-N`, and the number does not change when another version is placed or removed. No project
+  takes these versions along. On the real catalog: 100 libraries, 271 versions (GRIDLIB 15, MPOINTER 21, MPAINT 19).
+  The same sets, counts and numbers came out of a separate recount. Checked in a browser on a copy.
 - [ ] A way to rename a proposed folder (project and package names), and to build the publisher list from the
   most common marking texts.
 - [ ] (original) Proposals by authorship, kind and package.
