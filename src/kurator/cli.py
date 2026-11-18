@@ -17,7 +17,7 @@ from .db import connect
 from .decisions import export_decisions, import_decisions
 from .buildability import analyse, format_report
 from .coverage import analyse as analyse_coverage, format_report as format_coverage
-from .tidy import compile_rules, confirm_hits, find_hits
+from .tidy import compile_rules, confirm_hits, exception_count, find_hits, undo_rule
 from .tidywrite import format_plan, plan_tree, write_tree
 from .restore import find_places, plan_snapshot, write_snapshot
 from .gitexport import build_history, format_dry_run, safe_filename, write_repository
@@ -288,7 +288,7 @@ def _cmd_tidy(args, conn, config) -> int:
             hits = find_hits(conn, rules)
             for number, (rule, found) in enumerate(zip(rules, hits), 1):
                 kinds = Counter(h.kind or "unknown" for h in found).most_common(3)
-                rejected = conn.execute("SELECT COUNT(*) FROM tidy_exception WHERE rule=?", (rule.pattern,)).fetchone()[0]
+                rejected = exception_count(conn, rule)
                 print(f"{number}  {rule.pattern}  ->  {rule.category}: {len(found)} open"
                       f"{f', {rejected} rejected' if rejected else ''}  ({', '.join(f'{n} {k}' for k, n in kinds)})")
                 for hit in found[:args.examples]:
@@ -302,7 +302,7 @@ def _cmd_tidy(args, conn, config) -> int:
             conn.commit()
             print(f"placed {placed} contents in {rule.category}")
         else:
-            removed = conn.execute("DELETE FROM placement WHERE basis=?", (f"path rule {rule.pattern}",)).rowcount
+            removed = undo_rule(conn, rule)
             conn.commit()
             print(f"took back {removed} placements of the rule {rule.pattern}")
     except ValueError as error:

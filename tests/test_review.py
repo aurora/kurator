@@ -1078,6 +1078,116 @@ class AiAskCase(unittest.TestCase):
         self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", page)
 
 
+class TidyPagesCase(unittest.TestCase):
+    """ADR-0020: path rules propose a category folder, and the owner confirms the list."""
+
+    request, get, hash_of, authorship = ReviewCase.request, ReviewCase.get, ReviewCase.hash_of, ReviewCase.authorship
+    PATTERN = "C/**"
+
+    def setUp(self):
+        ReviewCase.setUp(self)
+        self.config.tidy_rules = [{"pattern": self.PATTERN, "category": "System/C"}]
+        self.foreign = self.hash_of("C/FOREIGN.PAS")
+        self.note = self.hash_of("C/NOTE.TXT")
+        self.evil = self.hash_of("C/<b>EVIL<b>.TXT")
+        self.outside = self.hash_of("A/LIB.PAS")
+
+    def post(self, path, hashes=(), **extra):
+        form = {"n": "1", "pattern": self.PATTERN, "h": list(hashes), **extra}
+        return self.request("POST", path, form)
+
+    def placement(self, digest):
+        conn = connect(self.ws)
+        try:
+            return conn.execute("SELECT folder, rel, basis FROM placement WHERE hash=?", (digest,)).fetchone()
+        finally:
+            conn.close()
+
+    def test_the_list_page_shows_the_rules_with_their_numbers(self):
+        page = self.get("/tidy")
+        self.assertIn("C/**", page)
+        self.assertIn("System/C", page)
+        self.assertIn('href="/tidy-rule?n=1"', page)
+        self.assertIn('href="/tidy"', self.get("/"))
+
+    def test_without_rules_the_page_says_how_to_start(self):
+        self.config.tidy_rules = []
+        self.assertIn("No rules yet", self.get("/tidy"))
+
+    def test_the_rule_page_groups_the_hits_by_kind_and_escapes_everything(self):
+        page = self.get("/tidy-rule?n=1")
+        self.assertIn(f'name="h" value="{self.foreign}"', page)
+        self.assertNotIn(f'name="h" value="{self.outside}"', page)
+        self.assertIn('action="/tidy-confirm"', page)
+        self.assertIn('action="/tidy-reject"', page)
+        self.assertIn("<h2>source", page)
+        self.assertNotIn("<b>EVIL<b>", page)
+        self.assertIn("&lt;b&gt;EVIL&lt;b&gt;", page)
+        self.assertIn("System/C/FOREIGN.PAS", page)
+
+    def test_the_pattern_and_category_are_escaped(self):
+        self.config.tidy_rules = [{"pattern": "C/**", "category": "<i>x</i>"}]
+        for page in (self.get("/tidy"), self.get("/tidy-rule?n=1")):
+            self.assertNotIn("<i>x</i>", page)
+            self.assertIn("&lt;i&gt;x&lt;/i&gt;", page)
+
+    def test_confirming_places_the_checked_contents_and_says_how_many(self):
+        response, _ = self.post("/tidy-confirm", [self.foreign, self.note])
+        self.assertEqual(response.status, 303)
+        for digest, rel in ((self.foreign, "FOREIGN.PAS"), (self.note, "NOTE.TXT")):
+            row = self.placement(digest)
+            self.assertEqual((row["folder"], row["rel"]), ("System/C", rel))
+            self.assertIn("path rule C/**", row["basis"])
+        self.assertIsNone(self.placement(self.evil))
+        page = self.get(response.getheader("Location"))
+        self.assertIn("2 placed", page)
+        self.assertNotIn(f'name="h" value="{self.foreign}"', page)
+
+    def test_contents_outside_the_list_are_skipped_and_said_so(self):
+        response, _ = self.post("/tidy-confirm", [self.note, self.outside])
+        self.assertIsNone(self.placement(self.outside))
+        self.assertIn("1 skipped", self.get(response.getheader("Location")))
+
+    def test_removing_hides_a_content_and_it_can_be_restored(self):
+        self.post("/tidy-reject", [self.note])
+        page = self.get("/tidy-rule?n=1")
+        self.assertNotIn(f'name="h" value="{self.note}"', page)
+        self.assertIn("Restore 1 removed", page)
+        self.post("/tidy-restore")
+        self.assertIn(f'name="h" value="{self.note}"', self.get("/tidy-rule?n=1"))
+
+    def test_undo_takes_back_what_the_rule_placed(self):
+        self.post("/tidy-confirm", [self.note])
+        self.assertIn("Take back 1", self.get("/tidy-rule?n=1"))
+        response, _ = self.post("/tidy-undo")
+        self.assertIsNone(self.placement(self.note))
+        self.assertIn("Took back 1 placements", self.get(response.getheader("Location")))
+
+    def test_the_list_page_counts_open_placed_and_removed(self):
+        self.post("/tidy-confirm", [self.note])
+        self.post("/tidy-reject", [self.evil])
+        page = self.get("/tidy")
+        self.assertRegex(page, r"<td class=\"num\">1</td><td class=\"num\">1</td>")  # placed, removed
+
+    def test_bad_input_is_refused(self):
+        self.assertEqual(self.post("/tidy-confirm", [])[0].status, 400)
+        self.assertEqual(self.post("/tidy-confirm", ["zz"])[0].status, 400)
+        self.assertEqual(self.post("/tidy-confirm", [self.note], n="9")[0].status, 400)
+        self.assertEqual(self.post("/tidy-confirm", [self.note], n="x")[0].status, 400)
+        self.assertEqual(self.post("/tidy-confirm", [self.note], pattern="B/**")[0].status, 400)
+        self.assertEqual(self.request("GET", "/tidy-rule?n=0")[0].status, 400)
+        self.assertEqual(self.request("GET", "/tidy-rule")[0].status, 400)
+        self.assertIsNone(self.placement(self.note))
+
+    def test_a_rule_with_nothing_left_says_so(self):
+        everything = [self.hash_of(p) for p in ("C/FOREIGN.PAS", "C/NOTE.TXT", "C/<b>EVIL<b>.TXT")]
+        conn = connect(self.ws)
+        rows = conn.execute("SELECT DISTINCT hash FROM location WHERE logical_path LIKE 'C/%'").fetchall()
+        conn.close()
+        self.post("/tidy-confirm", [r["hash"] for r in rows])
+        self.assertIn("No open hits", self.get("/tidy-rule?n=1"))
+
+
 class PackagePagesCase(unittest.TestCase):
     """ADR-0017: a marked credit document offers the files around it, and the owner confirms the list."""
 

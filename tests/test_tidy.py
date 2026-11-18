@@ -9,7 +9,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from kurator.config import Config, load_config
 from kurator.db import connect
 from kurator.tidy import (
-    anchor_of, clear_exceptions, compile_rules, confirm_hits, find_hits, glob_regex, reject_hits, remove_placement,
+    anchor_of, clear_exceptions, compile_rules, confirm_hits, exception_count, find_hits, glob_regex, placed_count, reject_hits,
+    remove_placement, undo_rule,
 )
 
 
@@ -192,6 +193,20 @@ class Confirm(CatalogCase):
         confirm_hits(self.conn, self.rules[0], [evil])
         rel = self.placement(evil)["rel"]
         self.assertNotIn("..", rel.split("/"))
+
+    def test_undo_takes_back_only_the_placements_of_that_rule(self):
+        other = rules_of(("OTHER/**", "Elsewhere"))[0]
+        c = self.put("OTHER/C.EXE")
+        confirm_hits(self.conn, self.rules[0], [self.a])
+        confirm_hits(self.conn, other, [c])
+        self.assertEqual((placed_count(self.conn, self.rules[0]), placed_count(self.conn, other)), (1, 1))
+        self.assertEqual(undo_rule(self.conn, self.rules[0]), 1)
+        self.assertEqual((placed_count(self.conn, self.rules[0]), placed_count(self.conn, other)), (0, 1))
+
+    def test_rejected_contents_are_counted_per_rule(self):
+        reject_hits(self.conn, self.rules[0], [self.a, self.b])
+        self.assertEqual(exception_count(self.conn, self.rules[0]), 2)
+        self.assertEqual(exception_count(self.conn, rules_of(("X/**", "X"))[0]), 0)
 
     def test_placements_and_exceptions_are_not_derived_data(self):
         from kurator.db import DERIVED_TABLES

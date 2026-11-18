@@ -107,7 +107,9 @@ Generate repositories from the catalog, so they can be rebuilt at any time (ADR-
 - [x] Logical paths: only `!/` opens an archive, so a name such as `!FONTS.RAR` is not mistaken for one (`paths.py`).
   The first tidy run showed it with 642 false name collisions. `kurator apps` did not change. `kurator coverage` moved
   by 19 contents (4 170 reachable, 6 098 alone). The earlier independent recount had the same flaw, and was corrected.
-- [ ] Review pages for tidy rules: the list of hits with checkboxes, confirm and remove.
+- [x] Review pages for tidy rules (`review_tidy.py`): `/tidy` lists the rules with open, placed and removed counts,
+  `/tidy-rule` shows the hits by kind with checkboxes and the path each would get; confirm, remove, restore and
+  take back. Checked in a browser on a copy of the real catalog: 138 hits, 3 unchecked, 135 placed, then taken back.
 - [ ] Proposals by authorship, kind and package (projects, libraries, third-party by publisher), and the publisher list.
 - [ ] (original) Rules by path for whole trees (for example everything below one folder is third-party system files), with
   a list to confirm, like the rules by text. The report suggests they would settle most of the 6 117.

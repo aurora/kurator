@@ -122,6 +122,7 @@ Add every new external tool to `scripts/setup-distrobox.sh`. It is the only list
 | `src/kurator/paths.py` | Logical paths: only `!/` opens an archive, so names with `!` stay what they are |
 | `src/kurator/tidy.py` | Path rules for the tidy archive, their hits, placements the owner confirms (ADR-0020) |
 | `src/kurator/tidywrite.py` | Writes the tidy tree with the original bytes and a manifest (ADR-0020) |
+| `src/kurator/review_tidy.py` | Review pages for the tidy rules: list, hits per rule, confirm, remove, take back; a mixin |
 | `src/kurator/gaps.py` | Contents the catalog could not name, grouped by extension |
 | `src/kurator/preview.py` | Render legacy formats safely |
 | `src/kurator/review.py` | Local web UI |

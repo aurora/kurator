@@ -115,3 +115,17 @@ def clear_exceptions(conn: sqlite3.Connection, rule: Rule) -> None:
 
 def remove_placement(conn: sqlite3.Connection, digest: str) -> None:
     conn.execute("DELETE FROM placement WHERE hash=?", (digest,))
+
+
+def placed_count(conn: sqlite3.Connection, rule: Rule) -> int:
+    """How many contents this rule has placed."""
+    return conn.execute("SELECT COUNT(*) FROM placement WHERE basis=?", (f"path rule {rule.pattern}",)).fetchone()[0]
+
+
+def exception_count(conn: sqlite3.Connection, rule: Rule) -> int:
+    return conn.execute("SELECT COUNT(*) FROM tidy_exception WHERE rule=?", (rule.pattern,)).fetchone()[0]
+
+
+def undo_rule(conn: sqlite3.Connection, rule: Rule) -> int:
+    """Takes back the placements this rule made. Returns how many."""
+    return conn.execute("DELETE FROM placement WHERE basis=?", (f"path rule {rule.pattern}",)).rowcount
