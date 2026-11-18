@@ -76,6 +76,18 @@ distrobox enter kurator -- python3 -I tests/test_coverage.py
 ```
 
 ```bash
+distrobox enter kurator -- python3 -I tests/test_paths.py
+```
+
+```bash
+distrobox enter kurator -- python3 -I tests/test_tidy.py
+```
+
+```bash
+distrobox enter kurator -- python3 -I tests/test_tidywrite.py
+```
+
+```bash
 bin/kurator review
 ```
 
@@ -107,6 +119,9 @@ Add every new external tool to `scripts/setup-distrobox.sh`. It is the only list
 | `src/kurator/buildability.py` | Report: where the units, includes and objects of each program are, and what is missing |
 | `src/kurator/restore.py` | Restore an application folder with the original bytes and a manifest (ADR-0019) |
 | `src/kurator/coverage.py` | Report: how far kinds, authorship and credit documents settle the catalog, and where the rest lies |
+| `src/kurator/paths.py` | Logical paths: only `!/` opens an archive, so names with `!` stay what they are |
+| `src/kurator/tidy.py` | Path rules for the tidy archive, their hits, placements the owner confirms (ADR-0020) |
+| `src/kurator/tidywrite.py` | Writes the tidy tree with the original bytes and a manifest (ADR-0020) |
 | `src/kurator/gaps.py` | Contents the catalog could not name, grouped by extension |
 | `src/kurator/preview.py` | Render legacy formats safely |
 | `src/kurator/review.py` | Local web UI |

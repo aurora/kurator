@@ -15,6 +15,7 @@ from .aigate import Candidate
 from .classify import text_authorship
 from .config import Config
 from .decisions import decide
+from .paths import SEPARATOR, containers_of, folder_of, split_place
 
 _ORDER = ("own", "group", "third_party")
 
@@ -52,37 +53,29 @@ def is_credit_name(name: str, patterns: list[str]) -> bool:
     return any(fnmatch.fnmatchcase(base, pattern.upper()) for pattern in patterns)
 
 
-def _folder_of(inner: str) -> str:
-    return inner.rsplit("/", 1)[0] if "/" in inner else ""
-
-
 def _scope_of(source: str, path: str) -> tuple:
     """(source, container, folder). The container is the archive path, or None for a loose file."""
-    if "!" in path:
-        container, inner = path.rsplit("!", 1)
-        return (source, container, _folder_of(inner))
-    return (source, None, _folder_of(path))
+    container, inner = split_place(path)
+    return (source, container, folder_of(inner))
 
 
 def _covering_scopes(scopes: dict, source: str, path: str) -> list[tuple]:
     """The scopes that reach this location. A document in an archive reaches its folder and below, also
     into nested archives. A document in a loose folder reaches only the files directly in it."""
     found = []
-    for index, char in enumerate(path):
-        if char != "!":
-            continue
-        container, rest = path[:index], path[index + 1:].replace("!", "/")
+    for container in containers_of(path):
+        rest = path[len(container) + len(SEPARATOR):].replace(SEPARATOR, "/")
         for scope in scopes.get((source, container), ()):
             if scope[2] == "" or rest.startswith(scope[2] + "/"):
                 found.append(scope)
-    if "!" not in path and (source, None, _folder_of(path)) in scopes.get((source, None), {}):
-        found.append((source, None, _folder_of(path)))
+    if SEPARATOR not in path and (source, None, folder_of(path)) in scopes.get((source, None), {}):
+        found.append((source, None, folder_of(path)))
     return found
 
 
 def _nearest(scope: tuple) -> tuple:
     container = scope[1]
-    return (0 if container is None else container.count("!") + 1, len(scope[2]))
+    return (0 if container is None else container.count(SEPARATOR) + 1, len(scope[2]))
 
 
 def _document_value(conn: sqlite3.Connection, doc_hash: str, config: Config) -> str | None:

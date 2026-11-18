@@ -68,40 +68,40 @@ class CatalogCase(unittest.TestCase):
 
 class Resolution(CatalogCase):
     def test_each_reference_lands_in_one_tier(self):
-        self.program("T/P.RAR!game/MAIN.PAS", ["SAME", "OTHER", "COMPILED", "CRT", "ELSEWHERE", "GONE"])
-        self.unit("T/P.RAR!game/SAME.PAS")
-        self.unit("T/P.RAR!lib/OTHER.PAS")
-        self.put("T/P.RAR!lib/COMPILED.TPU", kind="compiled", data=b"TPUQ", language=None)
-        self.unit("T/Q.RAR!ELSEWHERE.PAS")
+        self.program("T/P.RAR!/game/MAIN.PAS", ["SAME", "OTHER", "COMPILED", "CRT", "ELSEWHERE", "GONE"])
+        self.unit("T/P.RAR!/game/SAME.PAS")
+        self.unit("T/P.RAR!/lib/OTHER.PAS")
+        self.put("T/P.RAR!/lib/COMPILED.TPU", kind="compiled", data=b"TPUQ", language=None)
+        self.unit("T/Q.RAR!/ELSEWHERE.PAS")
         units = self.analysis().units
         self.assertEqual(
             dict(units), {"folder": 1, "archive": 1, "compiled": 1, "standard": 1, "elsewhere": 1, "missing": 1}
         )
 
     def test_a_local_unit_with_the_name_of_a_standard_unit_wins_and_is_counted_as_shadowing(self):
-        self.program("T/P.RAR!MAIN.PAS", ["CRT"])
-        self.unit("T/P.RAR!CRT.PAS")
+        self.program("T/P.RAR!/MAIN.PAS", ["CRT"])
+        self.unit("T/P.RAR!/CRT.PAS")
         analysis = self.analysis()
         self.assertEqual(dict(analysis.units), {"folder": 1})
         self.assertEqual(dict(analysis.shadowed), {"CRT": 1})
 
     def test_without_a_local_unit_the_name_is_the_standard_unit(self):
-        self.program("T/P.RAR!MAIN.PAS", ["CRT"])
-        self.unit("T/Q.RAR!CRT.PAS")  # in another archive: it does not shadow here
+        self.program("T/P.RAR!/MAIN.PAS", ["CRT"])
+        self.unit("T/Q.RAR!/CRT.PAS")  # in another archive: it does not shadow here
         analysis = self.analysis()
         self.assertEqual(dict(analysis.units), {"standard": 1})
         self.assertEqual(dict(analysis.shadowed), {})
 
     def test_units_are_found_by_file_name_not_by_declared_name(self):
-        self.program("T/P.RAR!MAIN.PAS", ["GRIDLIB"])
-        self.unit("T/P.RAR!TOOLX.PAS", decl_name="GRIDLIB")
+        self.program("T/P.RAR!/MAIN.PAS", ["GRIDLIB"])
+        self.unit("T/P.RAR!/TOOLX.PAS", decl_name="GRIDLIB")
         self.assertEqual(dict(self.analysis().units), {"missing": 1})
-        self.unit("T/P.RAR!GRIDLIB.PAS")
+        self.unit("T/P.RAR!/GRIDLIB.PAS")
         self.assertEqual(dict(self.analysis().units), {"folder": 1})
 
     def test_names_do_not_depend_on_case(self):
-        self.program("T/P.RAR!MAIN.PAS", ["mixed"])
-        self.unit("T/P.RAR!Mixed.pas")
+        self.program("T/P.RAR!/MAIN.PAS", ["mixed"])
+        self.unit("T/P.RAR!/Mixed.pas")
         self.assertEqual(dict(self.analysis().units), {"folder": 1})
 
     def test_a_loose_program_sees_only_its_own_folder(self):
@@ -111,38 +111,43 @@ class Resolution(CatalogCase):
         self.assertEqual(dict(self.analysis().units), {"folder": 1, "elsewhere": 1})
 
     def test_away_from_the_program_the_same_source_is_told_from_another_one(self):
-        self.program("T/P.RAR!MAIN.PAS", ["NEAR", "FAR", "NONE"])
-        self.unit("T/Q.RAR!NEAR.PAS")
-        self.put("X/Z.RAR!FAR.PAS", decl="unit", uses=[], source="other")
+        self.program("T/P.RAR!/MAIN.PAS", ["NEAR", "FAR", "NONE"])
+        self.unit("T/Q.RAR!/NEAR.PAS")
+        self.put("X/Z.RAR!/FAR.PAS", decl="unit", uses=[], source="other")
         self.assertEqual(dict(self.analysis().units), {"elsewhere": 1, "other": 1, "missing": 1})
 
     def test_it_is_counted_whether_a_unit_away_from_the_program_is_unambiguous(self):
-        self.program("T/P.RAR!MAIN.PAS", ["ONCE", "TWICE"])
-        self.unit("T/Q.RAR!ONCE.PAS")
-        self.unit("T/Q.RAR!TWICE.PAS")
-        self.unit("T/R.RAR!TWICE.PAS")
+        self.program("T/P.RAR!/MAIN.PAS", ["ONCE", "TWICE"])
+        self.unit("T/Q.RAR!/ONCE.PAS")
+        self.unit("T/Q.RAR!/TWICE.PAS")
+        self.unit("T/R.RAR!/TWICE.PAS")
         analysis = self.analysis()
         self.assertEqual((analysis.elsewhere_single, analysis.elsewhere_many), (1, 1))
         self.assertIn("1 have one possible content and 1 have several", format_report(analysis, top=5))
 
+    def test_a_name_with_a_bang_does_not_make_a_loose_file_an_archive_member(self):
+        self.program("T/dir/!MAIN.PAS", ["NEAR"])
+        self.unit("T/dir/NEAR.PAS")
+        self.assertEqual(dict(self.analysis().units), {"folder": 1})
+
     def test_an_empty_file_does_not_count_as_a_unit(self):
-        self.program("T/P.RAR!MAIN.PAS", ["EMPTY"])
-        self.put("T/P.RAR!EMPTY.PAS", data=b"", decl="unit", uses=[])
+        self.program("T/P.RAR!/MAIN.PAS", ["EMPTY"])
+        self.put("T/P.RAR!/EMPTY.PAS", data=b"", decl="unit", uses=[])
         self.assertEqual(dict(self.analysis().units), {"missing": 1})
 
     def test_a_nested_archive_is_part_of_the_outer_archive(self):
-        self.program("T/P.RAR!MAIN.PAS", ["INNER"])
-        self.unit("T/P.RAR!LIBS.ZIP!INNER.PAS")
+        self.program("T/P.RAR!/MAIN.PAS", ["INNER"])
+        self.unit("T/P.RAR!/LIBS.ZIP!/INNER.PAS")
         self.assertEqual(dict(self.analysis().units), {"archive": 1})
 
     def test_every_place_a_program_was_found_is_judged_on_its_own(self):
         text = "program x;"
-        digest = self.program("T/ONE.RAR!MAIN.PAS", ["LIB"], text)
+        digest = self.program("T/ONE.RAR!/MAIN.PAS", ["LIB"], text)
         self.conn.execute(
             "INSERT INTO location(hash, source, logical_path, name, mtime, date_ok, depth) VALUES (?,?,?,?,?,?,?)",
-            (digest, "s", "T/TWO.RAR!MAIN.PAS", "MAIN.PAS", None, 0, 0),
+            (digest, "s", "T/TWO.RAR!/MAIN.PAS", "MAIN.PAS", None, 0, 0),
         )
-        self.unit("T/ONE.RAR!LIB.PAS")
+        self.unit("T/ONE.RAR!/LIB.PAS")
         analysis = self.analysis()
         self.assertEqual(analysis.instances, 2)
         self.assertEqual(dict(analysis.units), {"folder": 1, "elsewhere": 1})
@@ -151,20 +156,20 @@ class Resolution(CatalogCase):
 
 class Programs(CatalogCase):
     def test_programs_with_and_without_a_header_are_counted_apart(self):
-        self.program("T/P.RAR!A.PAS", ["CRT"])
-        self.program("T/P.RAR!B.PAS", ["CRT"], decl=None)
-        self.put("T/P.RAR!C.INC", decl=None, uses=[])  # a fragment without uses is no program
-        self.unit("T/P.RAR!D.PAS")
+        self.program("T/P.RAR!/A.PAS", ["CRT"])
+        self.program("T/P.RAR!/B.PAS", ["CRT"], decl=None)
+        self.put("T/P.RAR!/C.INC", decl=None, uses=[])  # a fragment without uses is no program
+        self.unit("T/P.RAR!/D.PAS")
         analysis = self.analysis()
         self.assertEqual((analysis.with_header, analysis.without_header, analysis.instances), (1, 1, 2))
 
 
 class SelfContained(CatalogCase):
     def test_everything_local_or_standard_is_self_contained(self):
-        self.program("T/P.RAR!MAIN.PAS", ["CRT", "LIB"], "{$I defs.inc}\n{$L fast.obj}")
-        self.unit("T/P.RAR!LIB.PAS")
-        self.put("T/P.RAR!DEFS.INC", language="include")
-        self.put("T/P.RAR!FAST.OBJ", kind="compiled", language=None)
+        self.program("T/P.RAR!/MAIN.PAS", ["CRT", "LIB"], "{$I defs.inc}\n{$L fast.obj}")
+        self.unit("T/P.RAR!/LIB.PAS")
+        self.put("T/P.RAR!/DEFS.INC", language="include")
+        self.put("T/P.RAR!/FAST.OBJ", kind="compiled", language=None)
         analysis = self.analysis()
         self.assertEqual((analysis.self_contained, analysis.instances), (1, 1))
         self.assertEqual(dict(analysis.includes), {"folder": 1})
@@ -172,8 +177,8 @@ class SelfContained(CatalogCase):
         self.assertEqual(dict(analysis.blockers), {})
 
     def test_each_kind_of_gap_is_named(self):
-        self.program("T/P.RAR!MAIN.PAS", ["GONE", "AWAY"], "{$I nowhere.inc}\n{$L lost.obj}")
-        self.unit("T/Q.RAR!AWAY.PAS")
+        self.program("T/P.RAR!/MAIN.PAS", ["GONE", "AWAY"], "{$I nowhere.inc}\n{$L lost.obj}")
+        self.unit("T/Q.RAR!/AWAY.PAS")
         analysis = self.analysis()
         self.assertEqual(analysis.self_contained, 0)
         self.assertEqual(
@@ -182,19 +187,19 @@ class SelfContained(CatalogCase):
         )
 
     def test_a_default_extension_is_added_to_includes_and_objects(self):
-        self.program("T/P.RAR!MAIN.PAS", [], "{$I part}\n{$L fast}")
-        self.put("T/P.RAR!PART.PAS")
-        self.put("T/P.RAR!FAST.OBJ", kind="compiled", language=None)
+        self.program("T/P.RAR!/MAIN.PAS", [], "{$I part}\n{$L fast}")
+        self.put("T/P.RAR!/PART.PAS")
+        self.put("T/P.RAR!/FAST.OBJ", kind="compiled", language=None)
         self.assertEqual(self.analysis().self_contained, 1)
 
     def test_a_path_in_an_include_is_reduced_to_the_file_name(self):
-        self.program("T/P.RAR!MAIN.PAS", [], "{$I ..\\inc\\defs.inc}")
-        self.put("T/P.RAR!inc/DEFS.INC", language="include")
+        self.program("T/P.RAR!/MAIN.PAS", [], "{$I ..\\inc\\defs.inc}")
+        self.put("T/P.RAR!/inc/DEFS.INC", language="include")
         self.assertEqual(dict(self.analysis().includes), {"archive": 1})
 
     def test_the_most_common_gaps_are_listed_biggest_first(self):
         for index in range(3):
-            self.program(f"T/P{index}.RAR!MAIN.PAS", ["RARE", "COMMON"] if index == 0 else ["COMMON"])
+            self.program(f"T/P{index}.RAR!/MAIN.PAS", ["RARE", "COMMON"] if index == 0 else ["COMMON"])
         gaps = self.analysis().missing
         self.assertEqual(gaps.most_common(2), [("COMMON", 3), ("RARE", 1)])
 
@@ -218,7 +223,7 @@ class CompilerVersions(CatalogCase):
 
 class Standard(CatalogCase):
     def test_the_list_of_standard_units_is_configurable(self):
-        self.program("T/P.RAR!MAIN.PAS", ["MYSTD"])
+        self.program("T/P.RAR!/MAIN.PAS", ["MYSTD"])
         config = Config(standard_units=["MYSTD"])
         self.assertEqual(dict(self.analysis(config).units), {"standard": 1})
 
@@ -235,7 +240,7 @@ class Standard(CatalogCase):
 
 class Report(CatalogCase):
     def test_the_report_names_the_numbers_and_the_gaps(self):
-        self.program("T/P.RAR!MAIN.PAS", ["CRT", "GONE"], "{$L lost.obj}")
+        self.program("T/P.RAR!/MAIN.PAS", ["CRT", "GONE"], "{$L lost.obj}")
         self.put("T/A.TPU", kind="compiled", data=b"TPUQ", language=None)
         text = format_report(self.analysis(), top=5)
         for expected in ("1 with a header", "standard", "missing", "GONE", "TPUQ", "lost.obj", "self-contained", "0 of 1"):

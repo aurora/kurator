@@ -14,6 +14,7 @@ from pathlib import Path
 from .config import Config
 from .filetypes import extension_of
 from .pascal import directives
+from .paths import containers_of, folder_of, split_place
 from .scan import blob_path
 
 UNIT_SOURCES = (".PAS",)
@@ -43,11 +44,8 @@ class Analysis:
 
 def locate(source: str, path: str) -> tuple[str, str | None, str, list[str]]:
     """(source, archive or None, folder inside it, the archive and the archives that hold it)."""
-    if "!" not in path:
-        return source, None, path.rsplit("/", 1)[0] if "/" in path else "", []
-    container, inner = path.rsplit("!", 1)
-    ancestors = [path[:i] for i, char in enumerate(path) if char == "!"]
-    return source, container, inner.rsplit("/", 1)[0] if "/" in inner else "", ancestors
+    container, inner = split_place(path)
+    return source, container, folder_of(inner), containers_of(path)
 
 
 class _Index:

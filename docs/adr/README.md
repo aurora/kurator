@@ -26,6 +26,7 @@ Template: Status · Context · Decision · Consequences · Alternatives · Relat
 | [0017](0017-package-credit-proposes-authorship-for-the-files-around-it.md) | Package credit proposes authorship for the files around it | Accepted |
 | [0018](0018-git-export-one-commit-per-lineage-version.md) | Git export: one commit per lineage version | Accepted |
 | [0019](0019-restore-an-application-folder-with-the-original-bytes.md) | Restore an application folder with the original bytes | Accepted |
+| [0020](0020-the-tidy-archive-is-a-generated-tree-from-confirmed-placements.md) | The tidy archive is a generated tree from confirmed placements | Accepted |
 
 ## Numbering
 

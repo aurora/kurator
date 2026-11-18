@@ -3,6 +3,7 @@
 import argparse
 import json
 import sys
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -16,6 +17,8 @@ from .db import connect
 from .decisions import export_decisions, import_decisions
 from .buildability import analyse, format_report
 from .coverage import analyse as analyse_coverage, format_report as format_coverage
+from .tidy import compile_rules, confirm_hits, find_hits
+from .tidywrite import format_plan, plan_tree, write_tree
 from .restore import find_places, plan_snapshot, write_snapshot
 from .gitexport import build_history, format_dry_run, safe_filename, write_repository
 from .gaps import GAP_KINDS, format_gaps, gaps_of_kind, undeclared_pascal
@@ -260,6 +263,54 @@ def _cmd_coverage(args, conn, config) -> int:
     return 0
 
 
+def _tidy_rule(args, rules):
+    if args.number is None or not 1 <= args.number <= len(rules):
+        raise ValueError(f"Name the rule by its number, 1 to {len(rules)} ({len(rules)} rules in kurator.toml).")
+    return rules[args.number - 1]
+
+
+def _cmd_tidy(args, conn, config) -> int:
+    """Path rules and the tidy archive (ADR-0020): `rules` previews, `confirm` places the hits of one rule,
+    `undo` takes them back, `build` writes the tree."""
+    rules = compile_rules(config.tidy_rules)
+    try:
+        if args.action == "build":
+            plan = plan_tree(conn, config, args.include_private, not args.no_unsorted)
+            print(format_plan(plan, 12))
+            if args.dry_run:
+                return 0
+            write_tree(plan, args.workspace, args.out)
+            print(f"wrote {len(plan.items)} files to {args.out}")
+            return 0
+        if args.action == "rules":
+            if not rules:
+                print("No rules yet. Add [[tidy.rules]] with a pattern and a category to kurator.toml (see kurator.example.toml).")
+            hits = find_hits(conn, rules)
+            for number, (rule, found) in enumerate(zip(rules, hits), 1):
+                kinds = Counter(h.kind or "unknown" for h in found).most_common(3)
+                rejected = conn.execute("SELECT COUNT(*) FROM tidy_exception WHERE rule=?", (rule.pattern,)).fetchone()[0]
+                print(f"{number}  {rule.pattern}  ->  {rule.category}: {len(found)} open"
+                      f"{f', {rejected} rejected' if rejected else ''}  ({', '.join(f'{n} {k}' for k, n in kinds)})")
+                for hit in found[:args.examples]:
+                    print(f"     {hit.path}  ->  {rule.category}/{hit.rel}")
+            placed = conn.execute("SELECT COUNT(*) FROM placement").fetchone()[0]
+            print(f"{placed} contents are placed.")
+            return 0
+        rule = _tidy_rule(args, rules)
+        if args.action == "confirm":
+            placed, skipped = confirm_hits(conn, rule, [h.hash for h in find_hits(conn, rules)[rules.index(rule)]], rules)
+            conn.commit()
+            print(f"placed {placed} contents in {rule.category}")
+        else:
+            removed = conn.execute("DELETE FROM placement WHERE basis=?", (f"path rule {rule.pattern}",)).rowcount
+            conn.commit()
+            print(f"took back {removed} placements of the rule {rule.pattern}")
+    except ValueError as error:
+        print(error)
+        return 1
+    return 0
+
+
 def _cmd_where(args, conn, config) -> int:
     """Shows all versions and locations of a file or unit name."""
     term = args.term.upper()
@@ -331,6 +382,15 @@ def main(argv: list[str] | None = None) -> int:
     coverage = commands.add_parser("coverage", help="report: how far kinds, authorship and packages settle the catalog")
     coverage.add_argument("--top", type=int, default=15, help="places shown")
     coverage.set_defaults(handler=_cmd_coverage)
+    tidy = commands.add_parser("tidy", help="path rules and the tidy archive: rules, confirm N, undo N, build --out DIR")
+    tidy.add_argument("action", choices=("rules", "confirm", "undo", "build"))
+    tidy.add_argument("number", nargs="?", type=int, help="the rule, as numbered by `tidy rules`")
+    tidy.add_argument("--out", type=Path, default=Path("tidy"), help="folder to write (must be empty or missing)")
+    tidy.add_argument("--examples", type=int, default=5, help="hits shown per rule")
+    tidy.add_argument("--dry-run", action="store_true", help="show what would be written, write nothing")
+    tidy.add_argument("--include-private", action="store_true", help="write contents under sensitive paths to Private/")
+    tidy.add_argument("--no-unsorted", action="store_true", help="leave out what has no placement")
+    tidy.set_defaults(handler=_cmd_tidy)
     where = commands.add_parser("where", help="alle Versionen und Fundorte einer Datei oder Unit zeigen")
     where.add_argument("term", help="Dateiname, Unit-Name oder Hash-Anfang")
     where.set_defaults(handler=_cmd_where)

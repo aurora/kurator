@@ -99,7 +99,17 @@ Generate repositories from the catalog, so they can be rebuilt at any time (ADR-
   document, where the others are, and which file names different contents share. On the real catalog: 10 268
   unknown (apart from 380 credit documents), 4 151 reachable through a credit document and 6 117 not; 796 places
   hold those 6 117, the biggest being a FreeDOS tree. Rechecked with an independent recount: same numbers.
-- [ ] Rules by path for whole trees (for example everything below one folder is third-party system files), with
+- [x] Tidy archive, first slice (ADR-0020): rules by path in `[[tidy.rules]]`, their hits as proposals, `kurator tidy
+  rules | confirm N | undo N | build --out DIR`, placements stored by content hash, and a tree written with the
+  original bytes, `_Unsorted` for the rest, sensitive contents left out, a manifest. On a copy of the real catalog
+  three rules placed 2 750 contents (63 of them sensitive and so left out) and the tree of 13 452 files was
+  rechecked by a separate script: bytes, hashes, paths, no sensitive content.
+- [x] Logical paths: only `!/` opens an archive, so a name such as `!FONTS.RAR` is not mistaken for one (`paths.py`).
+  The first tidy run showed it with 642 false name collisions. `kurator apps` did not change. `kurator coverage` moved
+  by 19 contents (4 170 reachable, 6 098 alone). The earlier independent recount had the same flaw, and was corrected.
+- [ ] Review pages for tidy rules: the list of hits with checkboxes, confirm and remove.
+- [ ] Proposals by authorship, kind and package (projects, libraries, third-party by publisher), and the publisher list.
+- [ ] (original) Rules by path for whole trees (for example everything below one folder is third-party system files), with
   a list to confirm, like the rules by text. The report suggests they would settle most of the 6 117.
 - [ ] Configurable target categories, with defaults for own projects, libraries, third-party code,
   software, documents, letters, images, music and operating system files.

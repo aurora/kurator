@@ -9,6 +9,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
 from .config import Config
+from .paths import SEPARATOR
 from .packages import credit_reach, is_credit_name
 
 DOCUMENTS = "credit documents"
@@ -45,7 +46,7 @@ class Coverage:
 
 def _label(path: str) -> str:
     """The archive or the folder a place lies in."""
-    return path.rsplit("!", 1)[0] if "!" in path else path.rsplit("/", 1)[0] + "/"
+    return path.rsplit(SEPARATOR, 1)[0] if SEPARATOR in path else path.rsplit("/", 1)[0] + "/"
 
 
 def analyse(conn: sqlite3.Connection, config: Config) -> Coverage:

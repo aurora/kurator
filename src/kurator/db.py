@@ -75,6 +75,20 @@ CREATE TABLE IF NOT EXISTS package_exception (
     hash TEXT NOT NULL,
     PRIMARY KEY (doc_hash, hash)
 );
+-- Where a content belongs in the tidy archive (ADR-0020). The owner's input, keyed by content hash.
+CREATE TABLE IF NOT EXISTS placement (
+    hash TEXT PRIMARY KEY,
+    folder TEXT NOT NULL,           -- the category folder, for example System/FreeDOS
+    rel TEXT NOT NULL,              -- the path inside it
+    basis TEXT NOT NULL,            -- how it was proposed, for example the path rule
+    placed_at TEXT NOT NULL
+);
+-- Contents the owner removed from the list of one path rule (the rule is named by its pattern).
+CREATE TABLE IF NOT EXISTS tidy_exception (
+    rule TEXT NOT NULL,
+    hash TEXT NOT NULL,
+    PRIMARY KEY (rule, hash)
+);
 CREATE TABLE IF NOT EXISTS version_date (
     hash TEXT PRIMARY KEY,
     date TEXT NOT NULL

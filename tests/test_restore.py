@@ -163,6 +163,18 @@ class Closure(RestoreCase):
         self.assertFalse(snapshot.complete)
 
 
+class Bangs(RestoreCase):
+    def test_a_loose_folder_with_a_bang_works_like_any_other(self):
+        self.program(path="T/!dir/MAIN.PAS", uses=["NEAR"])
+        self.unit("T/!dir/NEAR.PAS")
+        self.assertEqual({e.rel for e in self.plan().entries}, {"MAIN.PAS", "NEAR.PAS"})
+
+    def test_an_archive_with_a_bang_in_its_name_keeps_its_layout(self):
+        self.program(path="T/!GAME.RAR!/game/MAIN.PAS", uses=["LIB"])
+        self.unit("T/!GAME.RAR!/lib/LIB.PAS")
+        self.assertEqual({e.rel for e in self.plan().entries}, {"game/MAIN.PAS", "lib/LIB.PAS"})
+
+
 class Layout(RestoreCase):
     def test_the_layout_of_the_archive_is_kept_and_a_nested_archive_becomes_a_folder(self):
         self.program(uses=["INNER"])

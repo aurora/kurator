@@ -37,6 +37,13 @@ standard_units = ["SYSTEM", "CRT", "DOS", "GRAPH", "OVERLAY", "PRINTER", "STRING
                   "VIEWS", "MENUS", "DIALOGS", "APP", "STDDLG", "MSGBOX", "COLORSEL", "HISTLIST", "VALIDATE",
                   "EDITORS", "HELPFILE", "WINCRT", "WINDOS", "WINPRN", "GRAPH3", "TURBO3"]
 
+# Rules by path for the tidy archive (ADR-0020). `**` matches anything, `*` and `?` stay inside one folder or
+# archive, case does not matter. The category is the folder the matching contents go to. `kurator tidy rules`
+# shows what a rule would place, `kurator tidy confirm 1` places it, `kurator tidy build --out DIR` writes the tree.
+# [[tidy.rules]]
+# pattern = "SOME/TREE/**"
+# category = "System/Some product"
+
 [review]
 # Ask for evidence when a decision differs from the tool's proposal (ADR-0013).
 require_evidence = true

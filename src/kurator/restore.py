@@ -18,6 +18,7 @@ from pathlib import Path
 from .buildability import UNIT_COMPILED, UNIT_SOURCES, locate
 from .config import Config
 from .pascal import directives
+from .paths import SEPARATOR
 from .scan import blob_path
 
 MIN_HASH = 6
@@ -101,7 +102,7 @@ def find_places(conn: sqlite3.Connection, term: str) -> list[Place]:
     return places
 
 
-def _safe_rel(rel: str) -> str:
+def safe_rel(rel: str) -> str:
     """A relative path that cannot leave the target. Names come from archives and are untrusted."""
     parts = []
     for part in (p for p in re.split(r"[\\/]+", rel) if p):
@@ -112,8 +113,8 @@ def _safe_rel(rel: str) -> str:
 
 def _rel(container: str | None, loc: _Loc) -> str:
     if container is None:
-        return _safe_rel(loc.name)
-    return _safe_rel(loc.path[len(container) + 1:].replace("!", "/"))
+        return safe_rel(loc.name)
+    return safe_rel(loc.path[len(container) + len(SEPARATOR):].replace(SEPARATOR, "/"))
 
 
 class _Planner:
@@ -149,7 +150,7 @@ class _Planner:
             archive = [
                 l for n in names for l in self.by_name.get(n, ())
                 if l.source == source and l.container is not None and l.hash not in self.empty
-                and (l.container == container or l.container.startswith(container + "!"))
+                and (l.container == container or l.container.startswith(container + SEPARATOR))
             ]
             if archive:
                 return "in the archive", archive
@@ -211,7 +212,7 @@ class _Planner:
     # ---- the closure ----
 
     def _add(self, loc: _Loc, how: str) -> bool:
-        rel = ELSEWHERE + "/" + _safe_rel(loc.name) if how.startswith("elsewhere") else _rel(self.scope[1], loc)
+        rel = ELSEWHERE + "/" + safe_rel(loc.name) if how.startswith("elsewhere") else _rel(self.scope[1], loc)
         if self.kinds.get(loc.hash) == "damaged":
             self.snapshot.gaps.append(f"damaged: {rel}")
             return False
@@ -330,7 +331,7 @@ def manifest_text(snapshot: Snapshot) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _checksum(path: Path) -> str:
+def checksum(path: Path) -> str:
     digest = hashlib.sha256()
     with open(path, "rb") as handle:
         for block in iter(lambda: handle.read(1 << 20), b""):
@@ -347,7 +348,7 @@ def write_snapshot(snapshot: Snapshot, workspace: Path, target: Path) -> None:
     good = []
     for entry in snapshot.entries:
         source = blob_path(workspace, entry.hash)
-        if source.is_file() and _checksum(source) == entry.hash:
+        if source.is_file() and checksum(source) == entry.hash:
             good.append(entry)
         else:
             snapshot.gaps.append(f"damaged: {entry.rel}")
