@@ -44,7 +44,8 @@ standard_units = ["SYSTEM", "CRT", "DOS", "GRAPH", "OVERLAY", "PRINTER", "STRING
 # pattern = "SOME/TREE/**"
 # category = "System/Some product"
 
-# Publishers of third-party code (ADR-0020): a name, and the spellings that belong to it. A package whose markings
+# Publishers of third-party code (ADR-0020): a name, and the spellings that belong to it. The review can add more
+# (they are kept in the catalog, ADR-0021) but cannot change these. A package whose markings
 # or credit document mention one of them goes to Third-party/<name>/...; others to Third-party/_unknown/...
 # [publishers]
 # "Example Corp" = ["Example Corporation", "Example Corp.", "ExCorp"]

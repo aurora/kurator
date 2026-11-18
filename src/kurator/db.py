@@ -89,6 +89,19 @@ CREATE TABLE IF NOT EXISTS tidy_exception (
     hash TEXT NOT NULL,
     PRIMARY KEY (rule, hash)
 );
+-- Names the owner chose in the review for a package, a library or the publisher of a package (ADR-0021).
+CREATE TABLE IF NOT EXISTS tidy_name (
+    kind TEXT NOT NULL,             -- package, library, publisher
+    key TEXT NOT NULL,              -- "source:label" of a package, or the name of a unit
+    name TEXT NOT NULL,
+    PRIMARY KEY (kind, key)
+);
+-- Publishers made in the review, with the spellings that belong to them (ADR-0021). The configuration has its own.
+CREATE TABLE IF NOT EXISTS tidy_publisher (
+    name TEXT NOT NULL,
+    spelling TEXT NOT NULL,
+    PRIMARY KEY (name, spelling)
+);
 CREATE TABLE IF NOT EXISTS version_date (
     hash TEXT PRIMARY KEY,
     date TEXT NOT NULL

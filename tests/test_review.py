@@ -1374,6 +1374,18 @@ class TidyLibraryPagesCase(unittest.TestCase):
         self.assertIsNone(self.placement(self.b))
         self.assertIn("Took back 1 placements", self.get(response.getheader("Location")))
 
+    def test_a_library_can_be_renamed_and_the_name_reset(self):
+        self.assertEqual(self.post("/tidy-lib-rename", name="Core units")[0].status, 303)
+        page = self.get(self.LIBRARY)
+        self.assertIn("Own/Libraries/Core units/01/LIB.PAS", page)
+        self.assertIn("Use the unit name", page)
+        self.post("/tidy-lib-name-reset")
+        self.assertIn("Own/Libraries/LIB/01/LIB.PAS", self.get(self.LIBRARY))
+
+    def test_a_bad_library_name_is_refused(self):
+        self.assertEqual(self.post("/tidy-lib-rename", name="a/b")[0].status, 400)
+        self.assertEqual(self.post("/tidy-lib-rename", name="")[0].status, 400)
+
     def test_a_version_that_a_library_takes_is_no_longer_offered_with_its_project(self):
         page = self.get("/tidy-packages")
         self.assertNotIn(f'href="/tidy-package?s=t&amp;p=B%2F"', page)
@@ -1404,6 +1416,114 @@ class TidyLibraryPagesCase(unittest.TestCase):
         for page in (self.get("/tidy-libraries"), self.get("/tidy-library?n=%3CB%3E")):
             self.assertNotIn("<B>", page)
             self.assertIn("&lt;B&gt;", page)
+
+
+class TidyNamesPagesCase(unittest.TestCase):
+    """ADR-0021: names and publishers chosen in the review."""
+
+    request, get, hash_of, authorship = ReviewCase.request, ReviewCase.get, ReviewCase.hash_of, ReviewCase.authorship
+    PACKAGE = "/tidy-package?s=t&p=A%2F"
+
+    def setUp(self):
+        ReviewCase.setUp(self)
+        self.config.publishers = {"Borland": ["Borland International"]}
+
+    def post(self, path, **form):
+        return self.request("POST", path, form)
+
+    def add_content(self, path, authorship="third_party", note=None, meaning="origin"):
+        digest = hashlib.sha256(path.encode()).hexdigest()
+        conn = connect(self.ws)
+        conn.execute("INSERT INTO blob(hash, size, depth, kind, authorship) VALUES (?,?,?,?,?)", (digest, 5, 0, "source", authorship))
+        conn.execute(
+            "INSERT INTO location(hash, source, logical_path, name, mtime, date_ok, depth) VALUES (?,?,?,?,?,?,?)",
+            (digest, "t", path, path.rsplit("/", 1)[-1], None, 0, 0),
+        )
+        if note:
+            add_annotation(conn, digest, note, 0, len(note), meaning)
+        conn.commit()
+        conn.close()
+        return digest
+
+    def test_a_package_can_be_renamed_and_the_name_reset(self):
+        self.assertIn("Own/Projects/A", self.get(self.PACKAGE))
+        response, _ = self.post("/tidy-pkg-rename", s="t", p="A/", name="My Project")
+        self.assertEqual(response.status, 303)
+        page = self.get(self.PACKAGE)
+        self.assertIn("Own/Projects/My Project/LIB.PAS", page)
+        self.assertIn("Use the name from the path", page)
+        self.assertIn("My Project", self.get("/tidy-packages"))
+        self.post("/tidy-pkg-name-reset", s="t", p="A/")
+        self.assertIn("Own/Projects/A/LIB.PAS", self.get(self.PACKAGE))
+
+    def test_a_bad_name_is_refused_and_changes_nothing(self):
+        for name in ("", "a/b", "x" * 81):
+            self.assertEqual(self.post("/tidy-pkg-rename", s="t", p="A/", name=name)[0].status, 400, name)
+        self.assertEqual(self.post("/tidy-pkg-rename", s="t", name="x")[0].status, 400)
+        self.assertIn("Own/Projects/A/", self.get(self.PACKAGE))
+
+    def test_the_name_in_the_form_is_escaped(self):
+        self.assertEqual(self.post("/tidy-pkg-rename", s="t", p="A/", name="<i>x<i>")[0].status, 303)
+        page = self.get(self.PACKAGE)
+        self.assertNotIn("<i>x<i>", page)
+        self.assertIn("&lt;i&gt;x&lt;i&gt;", page)
+
+    def test_the_publisher_of_a_third_party_package_can_be_set_and_reset(self):
+        self.add_content("X/Z.PAS")
+        url = "/tidy-package?s=t&p=X%2F"
+        self.assertIn("Third-party/_unknown/X", self.get(url))
+        self.post("/tidy-pkg-publisher", s="t", p="X/", name="Acme")
+        page = self.get(url)
+        self.assertIn("Third-party/Acme/X", page)
+        self.assertIn("Use the markings", page)
+        self.post("/tidy-pkg-publisher-reset", s="t", p="X/")
+        self.assertIn("Third-party/_unknown/X", self.get(url))
+
+    def test_an_own_package_has_no_publisher_form(self):
+        self.assertNotIn("Set publisher", self.get(self.PACKAGE))
+
+    def test_the_publishers_page_lists_the_configuration_without_a_way_to_change_it(self):
+        page = self.get("/tidy-publishers")
+        self.assertIn("Borland International", page)
+        self.assertIn("configuration", page)
+        self.assertNotIn("Remove publisher", page)
+        self.assertIn('href="/tidy-publishers"', self.get("/tidy"))
+
+    def test_candidates_come_from_the_markings_and_can_become_a_publisher(self):
+        self.add_content("X/Z.PAS", note="(c) 1995 Acme Corp")
+        page = self.get("/tidy-publishers")
+        self.assertIn("Acme Corp", page)
+        self.assertIn("(c) 1995 Acme Corp", page)
+        self.assertEqual(self.post("/tidy-pub-add", name="Acme", spelling="Acme Corp")[0].status, 303)
+        page = self.get("/tidy-publishers")
+        self.assertIn("catalog", page)
+        self.assertIn("Remove publisher", page)
+        self.assertNotIn("<td class=\"mono\">Acme Corp</td><td class=\"num\">", page)  # no longer a candidate
+        self.assertIn("Third-party/Acme/X", self.get("/tidy-package?s=t&p=X%2F"))
+
+    def test_a_candidate_can_be_added_as_a_spelling_of_an_existing_publisher(self):
+        self.add_content("X/Z.PAS", note="Borland Intl")
+        self.post("/tidy-pub-add", name="Borland", spelling="Borland Intl")
+        self.assertIn("Third-party/Borland/X", self.get("/tidy-package?s=t&p=X%2F"))
+
+    def test_spellings_and_publishers_from_the_catalog_can_be_removed(self):
+        self.post("/tidy-pub-add", name="Acme", spelling="Acme Corp")
+        self.post("/tidy-pub-add", name="Acme", spelling="ACME")
+        self.post("/tidy-pub-remove", name="Acme", spelling="ACME")
+        page = self.get("/tidy-publishers")
+        self.assertIn("Acme Corp", page)
+        self.post("/tidy-pub-remove", name="Acme")
+        self.assertNotIn("Acme Corp", self.get("/tidy-publishers"))
+
+    def test_bad_publisher_input_is_refused(self):
+        for name, spelling in (("", "Acme"), ("a/b", "Acme"), ("Acme", "x")):
+            self.assertEqual(self.post("/tidy-pub-add", name=name, spelling=spelling)[0].status, 400, (name, spelling))
+
+    def test_texts_from_the_catalog_are_escaped(self):
+        self.add_content("X/Z.PAS", note="<b>Bold</b> Corp")
+        page = self.get("/tidy-publishers")
+        self.assertNotIn("<b>Bold</b>", page)
+        self.assertIn("&lt;b&gt;Bold&lt;/b&gt;", page)
 
 
 class PackagePagesCase(unittest.TestCase):

@@ -13,6 +13,8 @@ from .tidy import (
 from .tidylibraries import (
     clear_library_exceptions, confirm_library, find_libraries, get_library, library_counts, reject_library, undo_library,
 )
+from .publishers import add_publisher, candidates, effective_publishers, publisher_sources, remove_publisher
+from .tidynames import clear_name, names_of, set_name
 from .tidypackages import (
     clear_package_exceptions, confirm_package, find_packages, get_package, package_counts, reject_package, undo_package,
 )
@@ -20,6 +22,7 @@ from .webbase import BadRequest, hashes_of, parse_id
 
 SHOWN_ITEMS = 1000
 SHOWN_PACKAGES = 300
+SHOWN_CANDIDATES = 100
 
 
 class TidyPages:
@@ -55,6 +58,10 @@ class TidyPages:
             f'<p><a href="/tidy-libraries">Libraries</a>: {len(libraries)} units that several programs use, with '
             f'{sum(len(l.versions) for l in libraries)} versions. They are kept apart from the projects.</p>'
         )
+        by_publisher = (
+            f'<p><a href="/tidy-publishers">Publishers</a>: {len(effective_publishers(conn, self.config))} names, and the names '
+            f'in your markings that could become one.</p>'
+        )
         by_package = (
             f'<p><a href="/tidy-packages">Proposals by package</a>: {len(proposed)} packages with {sum(len(p.items) for p in proposed)} '
             f'contents. They follow what the catalog knows: kind, authorship and the publisher.</p>'
@@ -68,7 +75,7 @@ class TidyPages:
         )
         return self.layout(
             "Tidy", f'<h1>Tidy archive</h1><p class="muted">{total} contents are placed. '
-            f'<code>kurator tidy build --out DIR</code> writes the tree.</p>{by_library}{by_package}<h2>Rules by path</h2>{table}',
+            f'<code>kurator tidy build --out DIR</code> writes the tree.</p>{by_library}{by_package}{by_publisher}<h2>Rules by path</h2>{table}',
         )
 
     def _tidy_flash(self, query) -> str:
@@ -212,12 +219,28 @@ class TidyPages:
             verdict = '<p class="muted">No proposal: the package is mixed, or the authorship of its code is not known yet.</p>'
             listing = "".join(sections)
         extras = ""
+        key = f"{source}:{label}"
+        chosen_name = names_of(conn, "package").get(key)
+        chosen_publisher = names_of(conn, "publisher").get(key)
+        rename = (
+            f'<form class="inline" method="post" action="/tidy-pkg-rename">{hidden}'
+            f'<label>Folder name <input name="name" value="{e(chosen_name or package.name)}" size="30"></label> <button>Rename</button></form>'
+            + (f' <form class="inline" method="post" action="/tidy-pkg-name-reset">{hidden}<button>Use the name from the path</button></form>' if chosen_name else "")
+            + '<p class="muted">Renaming changes the folder of the contents that are not placed yet. Take back what is placed and confirm again to move it.</p>'
+        )
+        if package.key == "third_party":
+            rename += (
+                f'<form class="inline" method="post" action="/tidy-pkg-publisher">{hidden}'
+                f'<label>Publisher <input name="name" value="{e(chosen_publisher or package.publisher or "")}" size="30"></label> '
+                f'<button>Set publisher</button></form>'
+                + (f' <form class="inline" method="post" action="/tidy-pkg-publisher-reset">{hidden}<button>Use the markings</button></form>' if chosen_publisher else "")
+            )
         if removed:
             extras += f'<form class="inline" method="post" action="/tidy-pkg-restore">{hidden}<button>Restore {removed} removed</button></form> '
         if placed:
             extras += f'<form class="inline" method="post" action="/tidy-pkg-undo">{hidden}<button class="third_party">Take back {placed} placed</button></form>'
         return self.layout("Tidy package", (
-            f'{back}<h1 class="mono">{e(package.label)}</h1>{verdict}{flash}{listing}<p>{extras}</p>'
+            f'{back}<h1 class="mono">{e(package.label)}</h1>{verdict}{flash}<div class="card">{rename}</div>{listing}<p>{extras}</p>'
         ))
 
     def action_tidy_pkg_confirm(self, conn, form) -> str:
@@ -286,6 +309,12 @@ class TidyPages:
         placed, removed = library_counts(conn, library.name)
         hidden = f'<input type="hidden" name="n" value="{e(library.name)}">'
         extras = ""
+        chosen = names_of(conn, "library").get(library.name)
+        rename = (
+            f'<form class="inline" method="post" action="/tidy-lib-rename">{hidden}'
+            f'<label>Folder name <input name="name" value="{e(chosen or library.name)}" size="30"></label> <button>Rename</button></form>'
+            + (f' <form class="inline" method="post" action="/tidy-lib-name-reset">{hidden}<button>Use the unit name</button></form>' if chosen else "")
+        )
         if removed:
             extras += f'<form class="inline" method="post" action="/tidy-lib-restore">{hidden}<button>Restore {removed} removed</button></form> '
         if placed:
@@ -294,6 +323,7 @@ class TidyPages:
             f'{back}<h1 class="mono">{e(library.name)}</h1>'
             f'<p>Used by {library.users} programs. Proposed folder <strong class="mono">{e(library.category)}</strong>. The number '
             f'is the place of a version in its lineage. Versions of a second lineage lie in <code>variant-N</code> folders.</p>{flash}'
+            f'<div class="card">{rename}</div>'
             f'<form method="post" action="/tidy-lib-confirm">{hidden}<div class="tablewrap"><table><thead><tr><th></th><th>Folder</th>'
             f'<th>First place</th><th>Authorship</th><th>Date</th><th>Goes to</th></tr></thead><tbody>{rows}</tbody></table></div>'
             f'<p><button class="own big" formaction="/tidy-lib-confirm">Confirm checked</button> '
@@ -321,3 +351,102 @@ class TidyPages:
     def action_tidy_lib_undo(self, conn, form) -> str:
         name, _ = self._tidy_library(form, conn)
         return self._tidy_lib_url(name, took_back=undo_library(conn, name))
+
+    # ---- Names and publishers (ADR-0021) ----
+
+    def _tidy_set(self, conn, form, kind: str, key: str, back: str) -> str:
+        try:
+            set_name(conn, kind, key, form.get("name", ""))
+        except ValueError as error:
+            raise BadRequest(str(error)) from error
+        return back
+
+    def action_tidy_pkg_rename(self, conn, form) -> str:
+        source, label, _ = self._tidy_package(form, conn)
+        return self._tidy_set(conn, form, "package", f"{source}:{label}", self._tidy_pkg_url(source, label))
+
+    def action_tidy_pkg_name_reset(self, conn, form) -> str:
+        source, label, _ = self._tidy_package(form, conn)
+        clear_name(conn, "package", f"{source}:{label}")
+        return self._tidy_pkg_url(source, label)
+
+    def action_tidy_pkg_publisher(self, conn, form) -> str:
+        source, label, _ = self._tidy_package(form, conn)
+        return self._tidy_set(conn, form, "publisher", f"{source}:{label}", self._tidy_pkg_url(source, label))
+
+    def action_tidy_pkg_publisher_reset(self, conn, form) -> str:
+        source, label, _ = self._tidy_package(form, conn)
+        clear_name(conn, "publisher", f"{source}:{label}")
+        return self._tidy_pkg_url(source, label)
+
+    def action_tidy_lib_rename(self, conn, form) -> str:
+        name, _ = self._tidy_library(form, conn)
+        return self._tidy_set(conn, form, "library", name.upper(), self._tidy_lib_url(name))
+
+    def action_tidy_lib_name_reset(self, conn, form) -> str:
+        name, _ = self._tidy_library(form, conn)
+        clear_name(conn, "library", name.upper())
+        return self._tidy_lib_url(name)
+
+    def page_tidy_publishers(self, conn, query) -> str:
+        sources = publisher_sources(conn, self.config)
+        rows = []
+        for name in sorted(sources):
+            parts = []
+            for spelling, origin in sorted(sources[name].items()):
+                remove = (
+                    f' <form class="inline" method="post" action="/tidy-pub-remove"><input type="hidden" name="name" value="{e(name)}">'
+                    f'<input type="hidden" name="spelling" value="{e(spelling)}"><button title="Remove this spelling">×</button></form>'
+                    if origin == "catalog" else ""
+                )
+                parts.append(f'<span class="chip">{e(spelling)}</span><span class="muted"> {e(origin)}</span>{remove}')
+            whole = (
+                f'<form class="inline" method="post" action="/tidy-pub-remove"><input type="hidden" name="name" value="{e(name)}">'
+                f'<button class="third_party">Remove publisher</button></form>'
+                if any(o == "catalog" for o in sources[name].values()) else ""
+            )
+            rows.append(f'<tr><td class="mono">{e(name)}</td><td>{" ".join(parts)}</td><td>{whole}</td></tr>')
+        publishers = (
+            f'<div class="tablewrap"><table><thead><tr><th>Publisher</th><th>Spellings</th><th></th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
+            if rows else '<p class="muted">No publisher yet. Add one from the names below, or in kurator.toml under [publishers].</p>'
+        )
+        names = sorted(sources)
+        options = "".join(f'<option value="{e(n)}">{e(n)}</option>' for n in names)
+        found = candidates(conn, self.config)
+        cand_rows = []
+        for item in found[:SHOWN_CANDIDATES]:
+            add = (
+                f'<form class="inline" method="post" action="/tidy-pub-add"><input type="hidden" name="spelling" value="{e(item.text)}">'
+                f'<input name="name" value="{e(item.text)}" size="22"> <button class="own">Add publisher</button></form>'
+            )
+            alias = (
+                f' <form class="inline" method="post" action="/tidy-pub-add"><input type="hidden" name="spelling" value="{e(item.text)}">'
+                f'<select name="name">{options}</select> <button>Add as spelling</button></form>' if names else ""
+            )
+            cand_rows.append(
+                f'<tr><td class="mono">{e(item.text)}</td><td class="num">{item.contents}</td>'
+                f'<td class="muted mono">{e(item.example)}</td><td>{add}{alias}</td></tr>'
+            )
+        candidate_table = (
+            '<div class="tablewrap"><table><thead><tr><th>Name in your markings</th><th>Contents</th><th>As written</th>'
+            f'<th></th></tr></thead><tbody>{"".join(cand_rows)}</tbody></table></div>'
+            + (f'<p class="muted">Showing {SHOWN_CANDIDATES} of {len(found)}.</p>' if len(found) > SHOWN_CANDIDATES else "")
+            if cand_rows else '<p class="muted">No candidates. Names come from your owner, author and origin markings.</p>'
+        )
+        return self.layout("Tidy publishers", (
+            '<p><a href="/tidy">Tidy</a></p><h1>Publishers</h1><p class="muted">A package whose markings or credit document '
+            'mention a spelling of a publisher goes to <code>Third-party/&lt;publisher&gt;/...</code>. Entries from kurator.toml '
+            f'cannot be changed here.</p>{publishers}<h2>Candidates</h2><p class="muted">The names that your markings use '
+            f'most. Years, copyright signs and words such as "by" are left out, and so are your own names.</p>{candidate_table}'
+        ))
+
+    def action_tidy_pub_add(self, conn, form) -> str:
+        try:
+            add_publisher(conn, form.get("name", ""), form.get("spelling", ""))
+        except ValueError as error:
+            raise BadRequest(str(error)) from error
+        return "/tidy-publishers"
+
+    def action_tidy_pub_remove(self, conn, form) -> str:
+        remove_publisher(conn, form.get("name", ""), form.get("spelling") or None)
+        return "/tidy-publishers"

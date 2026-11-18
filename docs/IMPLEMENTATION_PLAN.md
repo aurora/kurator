@@ -122,8 +122,14 @@ Generate repositories from the catalog, so they can be rebuilt at any time (ADR-
   lineage in `variant-N`, and the number does not change when another version is placed or removed. No project
   takes these versions along. On the real catalog: 100 libraries, 271 versions (GRIDLIB 15, MPOINTER 21, MPAINT 19).
   The same sets, counts and numbers came out of a separate recount. Checked in a browser on a copy.
-- [ ] A way to rename a proposed folder (project and package names), and to build the publisher list from the
-  most common marking texts.
+- [x] Rename a proposed folder and build the publisher list (ADR-0021, `tidynames.py`, `publishers.py`): a package,
+  a library or the publisher of one package can be named in the review. A name the owner chose is never changed
+  by the rule that tells equal names apart, so two packages with one chosen name lie in one folder on purpose.
+  `/tidy-publishers` lists the publishers (from `kurator.toml` and from the catalog) and the most common names in
+  the owner's markings, cleaned of years, copyright signs and "by", without the owner's own names, each as a new
+  publisher or a spelling. On the real catalog the 27 markings gave 6 candidates, counts rechecked with SQL.
+  Adding "somepublisher" on a copy moved 4 packages to `Third-party/somepublisher/...`.
+- [ ] Export and import of names, publishers, placements and rules with the decisions.
 - [ ] (original) Proposals by authorship, kind and package.
 - [ ] (original) Rules by path for whole trees (for example everything below one folder is third-party system files), with
   a list to confirm, like the rules by text. The report suggests they would settle most of the 6 117.

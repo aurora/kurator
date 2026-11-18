@@ -13,8 +13,10 @@ from datetime import datetime
 from .config import Config
 from .packages import credit_reach
 from .paths import split_place
+from .publishers import effective_publishers
 from .restore import safe_rel
 from .tidylibraries import library_members
+from .tidynames import names_of
 
 CODE = ("source", "compiled", "executable", "config")
 MEDIA = {"music": ("music",), "graphics": ("image", "font"), "documents": ("document", "text")}
@@ -42,6 +44,7 @@ class Package:
     category: str | None = None  # the proposed folder, with the name and the publisher filled in
     publisher: str | None = None
     reason: str = ""
+    renamed: bool = False  # the owner chose the name
 
 
 def publisher_of(texts: list[str], publishers: dict[str, list[str]]) -> str | None:
@@ -65,7 +68,7 @@ def _place(path: str) -> tuple[str, str, str]:
     return folder, (folder.rstrip("/").rsplit("/", 1)[-1] or "_root"), path[len(folder):]
 
 
-def _decide(package: Package, config: Config, texts: list[str]) -> None:
+def _decide(package: Package, config: Config, texts: list[str], publishers: dict, chosen: dict) -> None:
     items, total = package.items, len(package.items)
     code = [i for i in items if i.kind in CODE]
     shares = {name: sum(1 for i in items if i.kind in kinds) / total for name, kinds in MEDIA.items()}
@@ -82,8 +85,11 @@ def _decide(package: Package, config: Config, texts: list[str]) -> None:
     if key is None:
         return
     package.key = key
-    package.publisher = publisher_of(texts, config.publishers) if key == "third_party" else None
-    _format(package, config, package.name)
+    if key == "third_party":
+        package.publisher = chosen["publisher"].get(f"{package.source}:{package.label}") or publisher_of(texts, publishers)
+    name = chosen["package"].get(f"{package.source}:{package.label}")
+    package.renamed = bool(name)
+    _format(package, config, name or package.name)
 
 
 def _format(package: Package, config: Config, name: str) -> None:
@@ -100,18 +106,22 @@ def _above(label: str) -> list[str]:
 def _separate_names(packages: list[Package], config: Config) -> None:
     """Two packages that would get one folder are told apart by the parts of their paths that differ, for
     example `EN_DOC` and `DE_DOC`. What still clashes is numbered in the order of the labels. A name that is
-    alone stays as it is."""
+    alone stays as it is, and a name that the owner chose is never changed: the owner may have meant to merge."""
     groups = defaultdict(list)
     for package in packages:
         if package.category:
             groups[package.category].append(package)
-    for clashing in (g for g in groups.values() if len(g) > 1):
+    for clashing in (g for g in groups.values() if len(g) > 1 and not all(p.renamed for p in g)):
         clashing.sort(key=lambda p: (p.label, p.source))
         width = max(len(_above(p.label)) for p in clashing)
         columns = [[""] * (width - len(_above(p.label))) + _above(p.label) for p in clashing]
         differing = [i for i in range(width) if len({column[i] for column in columns}) > 1]
         used: Counter = Counter()
+        for package in (p for p in clashing if p.renamed):
+            used[safe_rel(package.category.rsplit("/", 1)[-1])] += 1
         for package, column in zip(clashing, columns):
+            if package.renamed:
+                continue
             name = "_".join([column[i] for i in differing if column[i]] + [package.name])
             used[name] += 1
             _format(package, config, name if used[name] == 1 else f"{name}~{used[name]}")
@@ -124,6 +134,8 @@ def find_packages(conn: sqlite3.Connection, config: Config) -> list[Package]:
     rejected = defaultdict(set)
     for r in conn.execute("SELECT rule, hash FROM tidy_exception WHERE rule LIKE 'package %'"):
         rejected[r["rule"]].add(r["hash"])
+    publishers = effective_publishers(conn, config)
+    chosen = {"package": names_of(conn, "package"), "publisher": names_of(conn, "publisher")}
     reserved = library_members(conn, config)  # versions of units that several programs use: they go to a library
     blobs = {r["hash"]: r for r in conn.execute("SELECT hash, kind, authorship FROM blob")}
     spots = defaultdict(list)
@@ -154,7 +166,7 @@ def find_packages(conn: sqlite3.Connection, config: Config) -> list[Package]:
         package.items.sort(key=lambda i: (i.rel.lower(), i.hash))
         docs = {d for h in members[key] for d in reach.get(h, ())}
         texts = [t for h in (*members[key], *docs) for t in notes.get(h, ())]
-        _decide(package, config, texts)
+        _decide(package, config, texts, publishers, chosen)
     _separate_names(list(packages.values()), config)
     return sorted(packages.values(), key=lambda p: (-len(p.items), p.label, p.source))
 

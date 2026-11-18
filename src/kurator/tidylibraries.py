@@ -12,6 +12,7 @@ from datetime import datetime
 
 from .config import Config
 from .restore import safe_rel
+from .tidynames import names_of
 
 OWN = ("own", "group", "likely_own")
 MIN_DIGITS = 2
@@ -77,6 +78,7 @@ def find_libraries(conn: sqlite3.Connection, config: Config) -> list[Library]:
         "SELECT hash, family_id, seq, best_date, date_ok FROM family_member"
     )}
     placed = {r["hash"] for r in conn.execute("SELECT hash FROM placement")}
+    chosen = names_of(conn, "library")
     rejected = defaultdict(set)
     for r in conn.execute("SELECT rule, hash FROM tidy_exception WHERE rule LIKE 'library %'"):
         rejected[r["rule"]].add(r["hash"])
@@ -107,7 +109,7 @@ def find_libraries(conn: sqlite3.Connection, config: Config) -> list[Library]:
         listed = [v for v in versions if v.hash not in placed and v.hash not in rejected.get(_basis(stem), ())]
         if listed:
             category = config.tidy_categories["own_libraries"].format(
-                library=safe_rel(stem), package=safe_rel(stem), publisher=""
+                library=safe_rel(chosen.get(stem, stem)), package=safe_rel(chosen.get(stem, stem)), publisher=""
             )
             libraries.append(Library(stem, users[stem], category, listed))
     return sorted(libraries, key=lambda lib: (-len(lib.versions), lib.name))
