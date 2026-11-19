@@ -100,6 +100,10 @@ distrobox enter kurator -- python3 -I tests/test_tidynames.py
 ```
 
 ```bash
+distrobox enter kurator -- python3 -I tests/test_ownerdata.py
+```
+
+```bash
 bin/kurator review
 ```
 
@@ -115,7 +119,8 @@ Add every new external tool to `scripts/setup-distrobox.sh`. It is the only list
 | `src/kurator/classify.py` | Derive locations, kinds, authorship proposals, version lineages |
 | `src/kurator/pascal.py` | Language-specific parsing |
 | `src/kurator/dating.py` | Year estimates from notices and dates in source files |
-| `src/kurator/decisions.py` | Human decisions: store, apply, export |
+| `src/kurator/decisions.py` | Human decisions: store and apply |
+| `src/kurator/ownerdata.py` | Everything the owner decided, named or confirmed, as one file and back, with strict checks (ADR-0004, ADR-0021) |
 | `src/kurator/annotations.py` | Evidence the owner marks in a text, with its meaning (ADR-0011) |
 | `src/kurator/rules.py` | Patterns from annotations, their hits and conflicts (ADR-0012) |
 | `src/kurator/review_rules.py` | Review pages for rules, as a mixin of the server class |

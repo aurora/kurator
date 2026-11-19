@@ -66,8 +66,8 @@ bin/kurator review
 | `report` | Writes `workspace/report/bericht.md`. |
 | `review` | Starts the web UI at <http://127.0.0.1:8737/>. |
 | `where NAME` | Shows all versions and locations of a file or unit. |
-| `decisions export FILE` | Backs up your decisions. They are keyed by content hash. |
-| `decisions import FILE` | Restores them, also into a rebuilt catalog. |
+| `decisions export FILE` | Backs up everything you decided, named or confirmed: decisions, markings, rules, placements, names, publishers and exceptions. Most are keyed by content hash. |
+| `decisions import FILE` | Restores them, also into a rebuilt catalog. Every entry is checked, one that is not valid is skipped and counted, and importing again changes nothing. |
 
 Lists show a preview next to them on wide screens. Click a row or use `j` and `k` to move.
 
@@ -77,7 +77,7 @@ lineages spanning several years. A `~` marks years estimated from notices in the
 Review shortcuts: `o` own, `s` shared, `t` third-party, `n` next open lineage.
 
 **Privacy:** `workspace/` contains all unpacked content, including private files, and must not be
-published. A decisions export contains hashes and your notes, but no archive content.
+published. A decisions export contains hashes, your notes, names, folder paths and the patterns of your rules, but no archive content. Treat it as private too.
 
 ## Documentation
 

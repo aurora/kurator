@@ -129,7 +129,12 @@ Generate repositories from the catalog, so they can be rebuilt at any time (ADR-
   the owner's markings, cleaned of years, copyright signs and "by", without the owner's own names, each as a new
   publisher or a spelling. On the real catalog the 27 markings gave 6 candidates, counts rechecked with SQL.
   Adding "somepublisher" on a copy moved 4 packages to `Third-party/somepublisher/...`.
-- [ ] Export and import of names, publishers, placements and rules with the decisions.
+- [x] Export and import of everything the owner decided, named or confirmed (`ownerdata.py`): decisions, dates, pins,
+  markings, placements, names, publishers, exceptions and rules with their exceptions, in one file. An import checks
+  every entry, skips and counts what is not valid, is idempotent, and ignores parts it does not know. On a copy of
+  the real catalog 2 813 entries went out and into a second copy, and a separate SQL comparison found all
+  eleven tables equal.
+- [x] (superseded) Export and import rules and their exceptions: part of the item above.
 - [ ] (original) Proposals by authorship, kind and package.
 - [ ] (original) Rules by path for whole trees (for example everything below one folder is third-party system files), with
   a list to confirm, like the rules by text. The report suggests they would settle most of the 6 117.

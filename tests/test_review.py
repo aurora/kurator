@@ -19,7 +19,7 @@ from kurator.config import Config, load_config
 from kurator.db import connect
 from kurator.aisettings import AiSettings, Provider
 from kurator.annotations import add_annotation, annotations_of
-from kurator.decisions import export_decisions, import_decisions
+from kurator.ownerdata import export_decisions, import_decisions
 from kurator.preview import ansi_mode, decode_text, pcx_to_png, render_ansi, render_textmode
 from kurator.review import create_server
 from kurator.salvage import process_all
@@ -539,7 +539,8 @@ class ReviewCase(unittest.TestCase):
         conn = connect(fresh)
         scan_source(conn, fresh, "t", self.tmp / "src", log=QUIET)
         process_all(conn, fresh, CONFIG, log=QUIET)
-        self.assertEqual(import_decisions(conn, target, fresh), (2, 0))
+        report = import_decisions(conn, target, fresh)
+        self.assertEqual((sum(report.taken.values()), sum(report.skipped.values())), (2, 0))
         classify(conn, fresh, CONFIG, log=QUIET)
         proposal = conn.execute("SELECT proposal FROM blob WHERE hash=?", (digest,)).fetchone()["proposal"]
         source = conn.execute("SELECT date_source FROM family_member WHERE hash=?", (digest,)).fetchone()["date_source"]
@@ -555,7 +556,8 @@ class ReviewCase(unittest.TestCase):
         conn.close()
         empty = self.tmp / "ws3"
         conn = connect(empty)
-        self.assertEqual(import_decisions(conn, target, empty), (0, 1))
+        report = import_decisions(conn, target, empty)
+        self.assertEqual((sum(report.taken.values()), report.skipped["annotations"]), (0, 1))
         conn.close()
 
     def test_markings_survive_recalculation(self):

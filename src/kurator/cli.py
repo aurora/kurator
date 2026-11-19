@@ -14,7 +14,7 @@ from .aisuggest import derive_value, open_suggestions, planned, run_suggestions,
 from .classify import classify
 from .config import load_config
 from .db import connect
-from .decisions import export_decisions, import_decisions
+from .ownerdata import export_decisions, import_decisions
 from .buildability import analyse, format_report
 from .coverage import analyse as analyse_coverage, format_report as format_coverage
 from .tidy import compile_rules, confirm_hits, exception_count, find_hits, undo_rule
@@ -80,11 +80,25 @@ def _cmd_decisions(args, conn, config) -> int:
     if args.action == "export":
         print(f"{export_decisions(conn, args.file)} entries written to {args.file}")
     else:
-        taken, skipped = import_decisions(conn, args.file, args.workspace)
-        print(f"{taken} entries taken over from {args.file}")
-        if skipped:
-            print(f"{skipped} markings skipped: content not in the catalog yet, or the range does not fit. "
-                  "Import again after scanning.")
+        try:
+            report = import_decisions(conn, args.file, args.workspace)
+        except ValueError as error:
+            print(error)
+            return 1
+        print(f"{sum(report.taken.values())} entries taken over from {args.file}")
+        for kind, count in sorted(report.taken.items()):
+            if count:
+                print(f"  {kind}: {count}")
+        for kind, count in sorted(report.skipped.items()):
+            if not count:
+                continue
+            if kind == "annotations":
+                print(f"{count} markings skipped: content not in the catalog yet, or the range does not fit. "
+                      "Import again after scanning.")
+            else:
+                print(f"{count} entries of {kind} skipped: not valid.")
+        if report.ignored:
+            print(f"Parts of the file that this version does not know, left out: {', '.join(report.ignored)}")
         conn.commit()
         print("Now run classify and report.")
     return 0
