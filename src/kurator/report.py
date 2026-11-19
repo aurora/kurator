@@ -197,7 +197,7 @@ def _section_families(conn: sqlite3.Connection) -> list[str]:
     return out
 
 
-def _section_dependencies(conn: sqlite3.Connection) -> list[str]:
+def _section_dependencies(conn: sqlite3.Connection, config: Config) -> list[str]:
     declared = {}
     for row in conn.execute(
         "SELECT p.decl_name, b.authorship FROM pascal_module p JOIN blob b ON b.hash=p.hash WHERE p.decl_kind='unit'"
@@ -207,7 +207,7 @@ def _section_dependencies(conn: sqlite3.Connection) -> list[str]:
     for row in conn.execute("SELECT p.uses FROM pascal_module p"):
         for unit in re.findall(r'"(\w+)"', row["uses"]):
             users[unit] += 1
-    stock = {"CRT", "DOS", "GRAPH", "SYSTEM", "OVERLAY", "PRINTER", "OBJECTS", "DRIVERS", "VIEWS", "MENUS", "APP", "STRINGS", "WINDOS", "MEMORY", "DIALOGS", "STDDLG", "MSGBOX", "HISTLIST", "TEXTVIEW", "VALIDATE", "EDITORS", "COLORSEL", "TURBO3", "GRAPH3"}
+    stock = set(config.standard_units)
     missing = [(u, n) for u, n in users.most_common() if u not in declared and u not in stock]
     top = users.most_common(30)
     return [
@@ -287,7 +287,7 @@ def write_report(conn: sqlite3.Connection, config: Config, target: Path) -> Path
     lines.append("")
     for section in (
         _section_summary(conn), _section_archives(conn), _section_damage(conn), _section_kinds(conn), _section_authorship(conn),
-        _section_families(conn), _section_dependencies(conn), _section_groups(conn), _section_sensitive(conn, config),
+        _section_families(conn), _section_dependencies(conn, config), _section_groups(conn), _section_sensitive(conn, config),
     ):
         lines += section
     target.parent.mkdir(parents=True, exist_ok=True)

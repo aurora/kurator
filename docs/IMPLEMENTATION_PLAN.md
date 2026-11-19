@@ -27,7 +27,7 @@ Reference run, a 544 MB DOS-era archive: 13,035 files, 25,822 locations includin
 - [x] Translate code comments to English.
 - [x] Translate CLI output and the report to English. `bericht.md` is now `report.md`.
 - [ ] Split `review.py`: server and security, pages, and queries. It mixes these today.
-- [ ] Move the hard-coded Turbo Pascal unit list out of `report.py`, behind language support.
+- [x] The report takes its standard units from `[build] standard_units`, like restore and apps.
 
 ## M2 Review UI: open items
 

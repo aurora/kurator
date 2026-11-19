@@ -158,6 +158,16 @@ class Pipeline(unittest.TestCase):
         self.assertIn("## Version families", text)
         self.assertIn("MWORDS", text)
 
+    def test_the_standard_units_in_the_report_come_from_the_configuration(self):
+        self.write("OWN/MWORDS.PAS", OWN_V1)
+        self.run_all()
+        default = write_report(self.conn, CONFIG, self.ws / "a.md").read_text(encoding="utf-8")
+        self.assertIn("| CRT | 1 | standard |", default)
+        custom = Config(names=CONFIG.names, standard_units=["DOS"])
+        text = write_report(self.conn, custom, self.ws / "b.md").read_text(encoding="utf-8")
+        self.assertIn("| DOS | 1 | standard |", text)
+        self.assertIn("| CRT | 1 | no |", text)
+
 
 def deflated_zip(entries: dict[str, bytes]) -> bytes:
     buffer = io.BytesIO()
