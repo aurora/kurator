@@ -6,8 +6,9 @@ source code, letters and images, often inside nested archives.
 It unpacks everything recursively and records each file with its exact origin. It proposes who wrote
 what and how versions evolved, then lets you confirm in a local web UI. Your sources are only ever read.
 
-**Status:** early. Cataloguing, salvage and review work. Git export and the new folder structure are
-still to come, see the [implementation plan](docs/IMPLEMENTATION_PLAN.md).
+**Status:** early, but usable end to end: cataloguing, salvage, review, AI suggestions, package credit,
+git export, restore of application folders and a generated tidy archive all work. Expect rough edges and
+changes. See the [implementation plan](docs/IMPLEMENTATION_PLAN.md).
 
 ## What it does
 
@@ -20,6 +21,10 @@ still to come, see the [implementation plan](docs/IMPLEMENTATION_PLAN.md).
   that merely share a name. Pascal programs are also analysed for unit dependencies.
 - **Lets you decide:** review by importance, compare versions and preview legacy formats such as PCX and
   ANSI art. Your decisions survive every recalculation.
+- **Proposes with evidence:** an optional AI step (any OpenAI-compatible provider, local first) quotes
+  the text it relies on, and Kurator checks the quote. Sensitive paths never leave your machine.
+- **Produces useful output:** a git repository per lineage, restored application folders with the
+  original bytes, and a tidy folder tree generated from placements you confirm.
 
 ## Setup
 
@@ -63,9 +68,16 @@ bin/kurator review
 | `scan` | Catalogues sources and unpacks archives. It can resume and salvages damaged archives. |
 | `salvage` | Retries recovery, for example after adding a tool. |
 | `classify` | Rebuilds locations, kinds, authorship proposals and lineages without unpacking again. |
-| `report` | Writes `workspace/report/bericht.md`. |
+| `report` | Writes `workspace/report/report.md`. |
 | `review` | Starts the web UI at <http://127.0.0.1:8737/>. |
 | `where NAME` | Shows all versions and locations of a file or unit. |
+| `gaps` | Report: contents the catalog could not name, grouped by extension. |
+| `ai plan\|check\|suggest\|show` | Optional AI suggestions for authorship: what would be sent, test the provider, ask, open the suggestions. Needs an `[ai]` section. |
+| `apps` | Report: where the units, includes and objects of each program are, and what is missing. |
+| `coverage` | Report: how far kinds, authorship and credit documents settle the catalog, and where the rest lies. |
+| `export-git NAME…` | Writes a git repository per lineage name, one commit per version. |
+| `restore NAME` | Writes one application as found, with the original bytes and a manifest. |
+| `tidy rules\|packages\|libraries\|publishers\|confirm N\|undo N\|build` | The tidy archive: proposals to confirm, then a generated tree with `build --out DIR`. |
 | `decisions export FILE` | Backs up everything you decided, named or confirmed: decisions, markings, rules, placements, names, publishers and exceptions. Most are keyed by content hash. |
 | `decisions import FILE` | Restores them, also into a rebuilt catalog. Every entry is checked, one that is not valid is skipped and counted, and importing again changes nothing. |
 

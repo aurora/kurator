@@ -152,17 +152,17 @@ def run_tool(cmd: list[str], cwd: Path, out: Path, timeout: int, max_bytes: int)
             time.sleep(0.02)
             now = time.monotonic()
             if now - started > timeout:
-                reason = f"Zeitlimit {timeout}s überschritten"
+                reason = f"time limit of {timeout}s exceeded"
             elif now - last_check > 1:
                 last_check = now
                 if _tree_size(out) > max_bytes:
-                    reason = f"Größenlimit {max_bytes} Bytes überschritten"
+                    reason = f"size limit of {max_bytes} bytes exceeded"
             if reason:
                 os.killpg(proc.pid, signal.SIGKILL)
                 proc.wait()
                 return 124, reason
         if _tree_size(out) > max_bytes:
-            return 124, f"Größenlimit {max_bytes} Bytes überschritten"
+            return 124, f"size limit of {max_bytes} bytes exceeded"
         log.seek(max(0, log.seek(0, os.SEEK_END) - 20000))
         return proc.returncode, log.read().decode("utf-8", "replace")
 
@@ -249,7 +249,7 @@ def extract(path: Path, fmt: str, offset: int, job: Path, timeout: int, max_byte
             if not _has_files(out):
                 continue
             if code == 0 and fmt == "zip" and _zip_lacks_files(candidate, out):
-                code, text = 1, "Das Inhaltsverzeichnis nennt Dateien, die nicht entpackt wurden"
+                code, text = 1, "the archive lists files that were not extracted"
             if code == 0:
                 return ExtractResult("ok", tool, "", out)
             if best is None:
@@ -261,5 +261,5 @@ def extract(path: Path, fmt: str, offset: int, job: Path, timeout: int, max_byte
     if best is not None:
         return best
     if _is_encrypted(candidates[0], job):
-        return ExtractResult("encrypted", None, "passwortgeschützt", None)
+        return ExtractResult("encrypted", None, "password protected", None)
     return ExtractResult("not_archive" if offset else "failed", None, "\n".join(messages)[-1000:], None)

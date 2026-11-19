@@ -36,11 +36,11 @@ def _cmd_scan(args, conn, config) -> int:
     for spec in args.sources:
         name, _, root = spec.partition("=")
         if not root:
-            raise SystemExit(f"Quelle bitte als NAME=PFAD angeben: {spec}")
-        print(f"Erfasse {name}: {root}")
-        print(f"  {scan_source(conn, args.workspace, name, Path(root))} Dateien")
-    print("Entpacke Archive")
-    print(f"  Ergebnis: {process_all(conn, args.workspace, config)}")
+            raise SystemExit(f"Give each source as NAME=PATH: {spec}")
+        print(f"Recording {name}: {root}")
+        print(f"  {scan_source(conn, args.workspace, name, Path(root))} files")
+    print("Unpacking archives")
+    print(f"  Result: {process_all(conn, args.workspace, config)}")
     return 0
 
 
@@ -50,7 +50,7 @@ def _cmd_salvage(args, conn, config) -> int:
     conn.execute("UPDATE archive SET status='partial' WHERE hash IN (SELECT container FROM damaged_member)")
     conn.commit()
     process_all(conn, args.workspace, config)
-    print("Danach bitte classify und report ausführen.")
+    print("Now run classify and report.")
     return 0
 
 
@@ -60,13 +60,13 @@ def _cmd_classify(args, conn, config) -> int:
 
 
 def _cmd_report(args, conn, config) -> int:
-    print(write_report(conn, config, args.workspace / "report" / "bericht.md"))
+    print(write_report(conn, config, args.workspace / "report" / "report.md"))
     return 0
 
 
 def _cmd_review(args, conn, config) -> int:
     server = create_server(args.workspace, config, args.port)
-    print(f"Prüfoberfläche: http://127.0.0.1:{server.server_address[1]}/", flush=True)
+    print(f"Review interface: http://127.0.0.1:{server.server_address[1]}/", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -365,35 +365,35 @@ def _cmd_where(args, conn, config) -> int:
         (term, args.term.lower() + "%", term),
     ).fetchall()
     if not rows:
-        print("Nichts gefunden.")
+        print("Nothing found.")
         return 1
     for row in rows:
         blob = conn.execute("SELECT * FROM blob WHERE hash=?", (row["hash"],)).fetchone()
-        print(f"{blob['hash'][:12]}  {blob['size']} Bytes  {blob['kind']}/{blob['language']}  {blob['authorship']}")
+        print(f"{blob['hash'][:12]}  {blob['size']} bytes  {blob['kind']}/{blob['language']}  {blob['authorship']}")
         for loc in conn.execute(
             "SELECT source, logical_path, mtime, damage FROM location WHERE hash=? ORDER BY logical_path", (row["hash"],)
         ):
-            damage = f"  [beschädigt: {loc['damage']}]" if loc["damage"] else ""
+            damage = f"  [damaged: {loc['damage']}]" if loc["damage"] else ""
             print(f"  {loc['mtime']}  {loc['source']}:{loc['logical_path']}{damage}")
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="kurator", description=__doc__)
-    parser.add_argument("--workspace", type=Path, default=Path("workspace"), help="Katalog und Blob-Store")
-    parser.add_argument("--config", type=Path, default=Path("kurator.toml"), help="archivspezifische Einstellungen")
+    parser.add_argument("--workspace", type=Path, default=Path("workspace"), help="catalog and blob store")
+    parser.add_argument("--config", type=Path, default=Path("kurator.toml"), help="settings for one archive")
     commands = parser.add_subparsers(dest="command", required=True)
 
-    scan = commands.add_parser("scan", help="Quellen erfassen und Archive rekursiv entpacken")
-    scan.add_argument("sources", nargs="*", metavar="NAME=PFAD", help="ohne Angabe: nur offene Archive fortsetzen")
+    scan = commands.add_parser("scan", help="record sources and unpack archives recursively")
+    scan.add_argument("sources", nargs="*", metavar="NAME=PATH", help="without any: only continue open archives")
     scan.set_defaults(handler=_cmd_scan)
-    commands.add_parser("salvage", help="beschädigte Archive erneut mit allen Werkzeugen retten").set_defaults(handler=_cmd_salvage)
-    commands.add_parser("classify", help="Fundorte, Dateiarten, Autorschaft und Versionen ableiten").set_defaults(handler=_cmd_classify)
-    commands.add_parser("report", help="Markdown-Bericht schreiben").set_defaults(handler=_cmd_report)
-    review = commands.add_parser("review", help="lokale Prüfoberfläche starten")
+    commands.add_parser("salvage", help="retry damaged archives with every tool").set_defaults(handler=_cmd_salvage)
+    commands.add_parser("classify", help="derive places, kinds, authorship and versions").set_defaults(handler=_cmd_classify)
+    commands.add_parser("report", help="write the Markdown report").set_defaults(handler=_cmd_report)
+    review = commands.add_parser("review", help="start the local review interface")
     review.add_argument("--port", type=int, default=8737)
     review.set_defaults(handler=_cmd_review)
-    decisions = commands.add_parser("decisions", help="Entscheidungen als Datei sichern oder einlesen")
+    decisions = commands.add_parser("decisions", help="export or import everything the owner decided, named or confirmed")
     decisions.add_argument("action", choices=("export", "import"))
     decisions.add_argument("file", type=Path)
     decisions.set_defaults(handler=_cmd_decisions)
@@ -436,8 +436,8 @@ def main(argv: list[str] | None = None) -> int:
     tidy.add_argument("--include-private", action="store_true", help="write contents under sensitive paths to Private/")
     tidy.add_argument("--no-unsorted", action="store_true", help="leave out what has no placement")
     tidy.set_defaults(handler=_cmd_tidy)
-    where = commands.add_parser("where", help="alle Versionen und Fundorte einer Datei oder Unit zeigen")
-    where.add_argument("term", help="Dateiname, Unit-Name oder Hash-Anfang")
+    where = commands.add_parser("where", help="show all versions and places of a file or unit")
+    where.add_argument("term", help="file name, unit name or start of a hash")
     where.set_defaults(handler=_cmd_where)
 
     args = parser.parse_args(argv)

@@ -22,10 +22,10 @@ Reference run, a 544 MB DOS-era archive: 13,035 files, 25,822 locations includin
 
 - [x] Initialise the git repository.
 - [ ] Record the existing work as small logical commits.
-- [ ] Choose a licence (open question 1).
+- [x] Choose a licence: MIT.
 - [ ] Add CI that runs the tests where the unpack tools are available.
 - [x] Translate code comments to English.
-- [ ] Translate CLI output and the report to English. Rename `bericht.md`.
+- [x] Translate CLI output and the report to English. `bericht.md` is now `report.md`.
 - [ ] Split `review.py`: server and security, pages, and queries. It mixes these today.
 - [ ] Move the hard-coded Turbo Pascal unit list out of `report.py`, behind language support.
 

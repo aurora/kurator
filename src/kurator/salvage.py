@@ -236,7 +236,7 @@ def salvage_archive(conn: sqlite3.Connection, workspace: Path, config: Config, d
         status = "ok" if not damaged and members else "partial" if members else "failed"
         conn.execute(
             "UPDATE archive SET status=?, member_count=?, tool=?, message=? WHERE hash=?",
-            (status, members, ",".join(sorted(tools)) or None, f"{damaged} Dateien beschädigt", digest),
+            (status, members, ",".join(sorted(tools)) or None, f"{damaged} files damaged", digest),
         )
         conn.execute(
             "INSERT OR REPLACE INTO salvage_run VALUES (?,?)", (digest, datetime.now().isoformat(timespec="seconds"))
@@ -260,7 +260,7 @@ def salvage_all(conn: sqlite3.Connection, workspace: Path, config: Config, log=p
         for row in open_archives:
             damaged = salvage_archive(conn, workspace, config, row["hash"], scratch)
             conn.commit()
-            log(f"  {row['hash'][:12]}: {damaged} Dateien bleiben beschädigt")
+            log(f"  {row['hash'][:12]}: {damaged} files remain damaged")
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     return len(open_archives)

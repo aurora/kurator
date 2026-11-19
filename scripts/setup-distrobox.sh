@@ -23,6 +23,6 @@ distrobox enter "$BOX" -- sh -euc "
   for tool in unar lsar arj lha cabextract bsdtar 7z unrar file python3 sqlite3 git; do
     command -v \"\$tool\" >/dev/null || { echo \"Werkzeug fehlt: \$tool\" >&2; exit 1; }
   done
-  unrar 2>&1 | grep -q 'Alexander Roshal' || { echo 'unrar ist nicht die RARLAB-Version' >&2; exit 1; }
+  unrar 2>&1 | grep -q 'Alexander Roshal' || { echo 'unrar is not the RARLAB version' >&2; exit 1; }
   echo \"Distrobox $BOX ist bereit.\"
 "

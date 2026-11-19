@@ -79,7 +79,7 @@ def _walk_files(root: Path):
 
 def scan_source(conn: sqlite3.Connection, workspace: Path, name: str, root: Path, log=print) -> int:
     if not root.is_dir():
-        raise SystemExit(f"Quelle nicht gefunden: {root}")
+        raise SystemExit(f"Source not found: {root}")
     conn.execute("INSERT OR IGNORE INTO source(name, root) VALUES (?,?)", (name, str(root)))
     source_id = conn.execute("SELECT id FROM source WHERE name=?", (name,)).fetchone()["id"]
     conn.execute("DELETE FROM occurrence WHERE source_id=?", (source_id,))
@@ -93,7 +93,7 @@ def scan_source(conn: sqlite3.Connection, workspace: Path, name: str, root: Path
         count += 1
         if count % 1000 == 0:
             conn.commit()
-            log(f"  {count} Dateien erfasst")
+            log(f"  {count} files recorded")
     conn.execute(
         "UPDATE source SET root=?, scanned_at=? WHERE id=?",
         (str(root), datetime.now().isoformat(timespec="seconds"), source_id),

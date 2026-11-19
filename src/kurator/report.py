@@ -18,7 +18,7 @@ def _table(headers: list[str], rows: list[list]) -> str:
 
 
 def _mb(size: int | None) -> str:
-    return f"{(size or 0) / 1_000_000:,.1f}".replace(",", ".") if size and size < 10**9 else f"{(size or 0) / 1_000_000:,.0f}".replace(",", ".")
+    return f"{(size or 0) / 1_000_000:,.1f}" if size and size < 10**9 else f"{(size or 0) / 1_000_000:,.0f}"
 
 
 def _group_of(logical: str) -> str:
@@ -40,14 +40,14 @@ def _section_summary(conn: sqlite3.Connection) -> list[str]:
     size = one("SELECT SUM(size) FROM blob")
     undated = one("SELECT COUNT(*) FROM location WHERE date_ok=0")
     return [
-        "## Überblick",
+        "## Overview",
         "",
-        _table(["Kennzahl", "Wert"], [
-            ["Dateien direkt in den Quellen", direct],
-            ["Fundorte inklusive Archivinhalten", locations],
-            ["Verschiedene Inhalte", blobs],
-            ["Größe aller verschiedenen Inhalte (MB)", _mb(size)],
-            ["Fundorte mit unplausiblem Datum", undated],
+        _table(["Measure", "Value"], [
+            ["Files directly in the sources", direct],
+            ["Places, including archive contents", locations],
+            ["Different contents", blobs],
+            ["Size of all different contents (MB)", _mb(size)],
+            ["Places with an implausible date", undated],
         ]),
         "",
     ]
@@ -58,12 +58,12 @@ def _section_archives(conn: sqlite3.Connection) -> list[str]:
         "SELECT format, status, COUNT(*) AS n, SUM(member_count) AS m FROM archive GROUP BY format, status ORDER BY format, status"
     ).fetchall()
     out = [
-        "## Archive",
+        "## Archives",
         "",
-        "`not_archive` heißt: Eine EXE enthält zwar eine Archiv-Signatur, ist aber nicht entpackbar. "
-        "Das ist meist ein normales Programm und kein Fehler.",
+        "`not_archive` means: an executable contains an archive signature but cannot be unpacked. "
+        "That is usually an ordinary program and not an error.",
         "",
-        _table(["Format", "Status", "Anzahl", "Dateien darin"], [[r["format"], r["status"], r["n"], r["m"]] for r in rows]),
+        _table(["Format", "Status", "Count", "Files inside"], [[r["format"], r["status"], r["n"], r["m"]] for r in rows]),
         "",
     ]
     problems = conn.execute(
@@ -73,13 +73,13 @@ def _section_archives(conn: sqlite3.Connection) -> list[str]:
            GROUP BY a.hash ORDER BY a.status, path"""
     ).fetchall()
     if problems:
-        out += ["### Nicht vollständig entpackt", ""]
+        out += ["### Not fully unpacked", ""]
         out.append(_table(
-            ["Status", "Format", "Fundort (erster)", "Fundorte"],
+            ["Status", "Format", "Place (first)", "Places"],
             [[r["status"], r["format"], f"`{r['path']}`", r["n"]] for r in problems[:150]],
         ))
         if len(problems) > 150:
-            out += ["", f"… und {len(problems) - 150} weitere."]
+            out += ["", f"… and {len(problems) - 150} more."]
         out.append("")
     return out
 
@@ -99,18 +99,18 @@ def _section_damage(conn: sqlite3.Connection) -> list[str]:
         return f"{min(100, row['recovered_size'] * 100 // row['expected_size'])} %"
 
     return [
-        "## Beschädigte Dateien",
+        "## Damaged files",
         "",
-        "Diese Dateien zählen nicht als Versionen. Die Spalte `Gerettet` nennt, wie viele Bytes vorliegen, "
-        "nicht wie viele davon korrekt sind: Bei RAR lässt sich die Schadstelle nicht bestimmen, "
-        "dahinter kann der Inhalt falsch sein.",
+        "These files do not count as versions. The column `Recovered` gives how many bytes exist, "
+        "not how many of them are correct: with RAR the damaged spot cannot be located, "
+        "and the content after it may be wrong.",
         "",
-        "- `checksum`: volle Länge, aber der Inhalt ist irgendwo falsch.",
-        "- `fragment`: Der Anfang ist gerettet, der Inhalt danach ist unsicher oder fehlt.",
-        "- `missing`: Die Datei ist im Inhaltsverzeichnis bekannt, aber es ist nichts rettbar.",
+        "- `checksum`: full length, but the content is wrong somewhere.",
+        "- `fragment`: the start is recovered, what follows is uncertain or missing.",
+        "- `missing`: the file is listed in the archive, but nothing can be recovered.",
         "",
         _table(
-            ["Archiv", "Datei", "Schaden", "Soll (Bytes)", "Gerettet (Bytes)", "Anteil", "Werkzeug"],
+            ["Archive", "File", "Damage", "Expected (bytes)", "Recovered (bytes)", "Share", "Tool"],
             [[f"`{r['archive']}`", f"`{r['path']}`", r["damage"], r["expected_size"], r["recovered_size"], share(r), r["tool"]]
              for r in rows],
         ),
@@ -126,13 +126,13 @@ def _section_kinds(conn: sqlite3.Connection) -> list[str]:
         "SELECT language, COUNT(*) AS n, SUM(size) AS s FROM blob WHERE kind='source' GROUP BY language ORDER BY n DESC"
     ).fetchall()
     return [
-        "## Dateiarten (verschiedene Inhalte)",
+        "## Kinds (different contents)",
         "",
-        _table(["Art", "Inhalte", "MB"], [[r["kind"], r["n"], _mb(r["s"])] for r in rows]),
+        _table(["Kind", "Contents", "MB"], [[r["kind"], r["n"], _mb(r["s"])] for r in rows]),
         "",
-        "### Quelltext nach Sprache",
+        "### Source by language",
         "",
-        _table(["Sprache", "Inhalte", "MB"], [[r["language"], r["n"], _mb(r["s"])] for r in languages]),
+        _table(["Language", "Contents", "MB"], [[r["language"], r["n"], _mb(r["s"])] for r in languages]),
         "",
     ]
 
@@ -145,17 +145,17 @@ def _section_authorship(conn: sqlite3.Connection) -> list[str]:
         "SELECT COUNT(*) FROM decision d JOIN blob b ON b.hash=d.hash WHERE b.kind='source'"
     ).fetchone()[0]
     return [
-        "## Autorschaft des Quelltexts (Vorschlag)",
+        "## Authorship of source (proposal)",
         "",
-        f"Von Hand entschieden: {decided} Inhalte.",
+        f"Decided by hand: {decided} contents.",
         "",
-        "- `own`: Eine eigene Kennung steht im Copyright oder im Dateikopf.",
-        "- `group`: Dort steht nur eine Gruppenkennung.",
-        "- `likely_own`: Keine Angabe, aber die Datei liegt neben eigenem Code oder gehört zu dessen Versionsfamilie.",
-        "- `third_party`: Es gibt eine Urheberangabe ohne eigene Kennung.",
-        "- `unknown`: Es gibt keinen Hinweis.",
+        "- `own`: an own identifier is in the copyright or the file head.",
+        "- `group`: only a group identifier is there.",
+        "- `likely_own`: no statement, but the file lies next to own code or belongs to its version family.",
+        "- `third_party`: there is a credit without an own identifier.",
+        "- `unknown`: there is no evidence.",
         "",
-        _table(["Einstufung", "Inhalte"], [[r["a"], r["n"]] for r in rows]),
+        _table(["Class", "Contents"], [[r["a"], r["n"]] for r in rows]),
         "",
     ]
 
@@ -176,22 +176,22 @@ def _section_families(conn: sqlite3.Connection) -> list[str]:
     name_lineages = Counter(r["name"] for r in rows)
     split = sorted(((n, c) for n, c in name_lineages.items() if c > 1), key=lambda x: -x[1])
     out = [
-        "## Versionsfamilien",
+        "## Version families",
         "",
-        f"{len(rows)} Linien insgesamt, {sum(1 for r in rows if r['versions'] > 1)} davon mit mehreren Versionen. "
-        f"{len(split)} Namen stehen für inhaltlich getrennte Linien, also gleicher Name, anderer Code.",
+        f"{len(rows)} lineages in all, {sum(1 for r in rows if r['versions'] > 1)} of them with several versions. "
+        f"{len(split)} names stand for separate lineages: the same name, different code.",
         "",
-        "### Eigener Code mit den meisten Versionen",
+        "### Own code with the most versions",
         "",
         _table(
-            ["Name", "Linie", "Sprache", "Versionen", "Von", "Bis", "ohne Datum"],
+            ["Name", "Lineage", "Language", "Versions", "From", "To", "undated"],
             [[r["name"], r["lineage"], r["language"], r["versions"], _year(r["first"]), _year(r["last"]), r["undated"]]
              for r in own_multi[:60]],
         ),
         "",
-        "### Gleicher Name, anderer Inhalt",
+        "### Same name, different content",
         "",
-        _table(["Name", "Linien"], [[n, c] for n, c in split[:40]]),
+        _table(["Name", "Lineages"], [[n, c] for n, c in split[:40]]),
         "",
     ]
     return out
@@ -211,15 +211,15 @@ def _section_dependencies(conn: sqlite3.Connection) -> list[str]:
     missing = [(u, n) for u, n in users.most_common() if u not in declared and u not in stock]
     top = users.most_common(30)
     return [
-        "## Pascal-Abhängigkeiten",
+        "## Pascal dependencies",
         "",
-        "### Meistgenutzte Units",
+        "### Most used units",
         "",
-        _table(["Unit", "Nutzungen", "Quelltext vorhanden"], [[u, n, "ja" if u in declared else ("Standard" if u in stock else "nein")] for u, n in top]),
+        _table(["Unit", "Uses", "Source found"], [[u, n, "yes" if u in declared else ("standard" if u in stock else "no")] for u, n in top]),
         "",
-        "### Genutzt, aber ohne gefundenen Quelltext",
+        "### Used, but no source found",
         "",
-        _table(["Unit", "Nutzungen"], [[u, n] for u, n in missing[:30]]),
+        _table(["Unit", "Uses"], [[u, n] for u, n in missing[:30]]),
         "",
     ]
 
@@ -250,13 +250,13 @@ def _section_groups(conn: sqlite3.Connection) -> list[str]:
         ])
     rows.sort(key=lambda r: r[5])
     return [
-        "## Reihenfolge der Bereiche (nur Quelltext)",
+        "## Order of the areas (source only)",
         "",
-        "Sortiert nach dem 95-%-Datum, das einzelne Ausreißer besser ignoriert als das Maximum. "
-        "Das ist nur ein Hinweis auf den Sicherungszeitpunkt, keine Gewissheit. "
-        "`Exklusiv` zählt Inhalte, die nur in diesem Bereich vorkommen.",
+        "Sorted by the 95 % date, which ignores single outliers better than the maximum. "
+        "It only hints at when the backup was made. "
+        "`Exclusive` counts contents that occur only in this area.",
         "",
-        _table(["Bereich", "Inhalte", "Exklusiv", "Ältestes", "Median", "95 %", "Neuestes"], rows),
+        _table(["Area", "Contents", "Exclusive", "Oldest", "Median", "95 %", "Newest"], rows),
         "",
     ]
 
@@ -271,19 +271,19 @@ def _section_sensitive(conn: sqlite3.Connection, config: Config) -> list[str]:
             if regex.search(row["logical_path"]):
                 counts[regex.pattern].add(row["hash"])
     return [
-        "## Sensible Bereiche",
+        "## Sensitive areas",
         "",
-        "Diese Inhalte gehen später nicht an eine KI und werden nicht veröffentlicht.",
+        "These contents are never sent to an AI and never published.",
         "",
-        _table(["Muster", "Inhalte"], [[f"`{p}`", len(h)] for p, h in counts.items()]),
+        _table(["Pattern", "Contents"], [[f"`{p}`", len(h)] for p, h in counts.items()]),
         "",
     ]
 
 
 def write_report(conn: sqlite3.Connection, config: Config, target: Path) -> Path:
     sources = conn.execute("SELECT name, root, scanned_at FROM source ORDER BY name").fetchall()
-    lines = ["# Kurator-Bericht", ""]
-    lines += [f"- Quelle `{s['name']}`: `{s['root']}`, erfasst {s['scanned_at']}" for s in sources]
+    lines = ["# Kurator report", ""]
+    lines += [f"- Source `{s['name']}`: `{s['root']}`, recorded {s['scanned_at']}" for s in sources]
     lines.append("")
     for section in (
         _section_summary(conn), _section_archives(conn), _section_damage(conn), _section_kinds(conn), _section_authorship(conn),

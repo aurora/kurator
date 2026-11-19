@@ -155,7 +155,7 @@ class Pipeline(unittest.TestCase):
         self.write("X/LETTERS/B.TXT", "Hello")
         self.run_all()
         text = write_report(self.conn, CONFIG, self.ws / "r.md").read_text(encoding="utf-8")
-        self.assertIn("## Versionsfamilien", text)
+        self.assertIn("## Version families", text)
         self.assertIn("MWORDS", text)
 
 

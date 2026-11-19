@@ -208,8 +208,7 @@ Python standard library only (see ADR-0007). Adding a package needs a new ADR.
 
 ## Language
 
-Code, identifiers, comments, documentation, commit messages and all user-facing text are in English. CLI
-output and the Markdown report are still German; translate them when touching them (see the plan).
+Code, identifiers, comments, documentation, commit messages and all user-facing text are in English.
 
 ## Decisions
 

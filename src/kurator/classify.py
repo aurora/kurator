@@ -253,7 +253,7 @@ def _analyze_blobs(conn: sqlite3.Connection, workspace: Path, config: Config, lo
             (kind, language, authorship, digest),
         )
         if index % 5000 == 0:
-            log(f"  Inhalte ausgewertet: {index}/{len(blobs)}")
+            log(f"  contents analysed: {index}/{len(blobs)}")
 
 
 def _propagate_authorship(conn: sqlite3.Connection) -> int:
@@ -408,11 +408,11 @@ def classify(conn: sqlite3.Connection, workspace: Path, config: Config, log=prin
     conn.commit()
     _run_file(workspace, conn, log)
     _analyze_blobs(conn, workspace, config, log)
-    log(f"  {_exclude_damaged(conn)} beschädigte Inhalte ausgeschlossen")
+    log(f"  {_exclude_damaged(conn)} damaged contents excluded")
     conn.execute("UPDATE blob SET proposal=authorship")
-    log(f"  {apply_decisions(conn)} Entscheidungen angewendet")
+    log(f"  {apply_decisions(conn)} decisions applied")
     conn.commit()
-    log(f"  {_propagate_authorship(conn)} Dateien neben eigenem Code als wahrscheinlich eigen markiert")
+    log(f"  {_propagate_authorship(conn)} files next to own code marked as likely own")
     log(f"  {build_families(conn, workspace)} Versionsfamilien gebildet")
-    log(f"  {_spread_family_authorship(conn)} weitere Versionen über ihre Familie zugeordnet")
+    log(f"  {_spread_family_authorship(conn)} more versions assigned through their family")
     conn.commit()
