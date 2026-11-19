@@ -17,6 +17,7 @@ from pathlib import Path
 from .classify import ESTIMATES
 from .config import Config
 from .scan import blob_path
+from .textcodec import DEFAULT_ENCODING, decode, encoding_of
 
 EPOCH_START = "1980-01-01T00:00:00"  # the start of the DOS file clock
 EXPORTED_AUTHORSHIP = ("own", "group", "likely_own")
@@ -41,9 +42,10 @@ class History:
     skipped: Counter = field(default_factory=Counter)
 
 
-def to_text(data: bytes) -> bytes:
-    """cp437 to UTF-8 with LF line ends. A final Ctrl-Z, the DOS end-of-file mark, is dropped."""
-    text = data.decode("cp437").replace("\r\n", "\n")
+def to_text(data: bytes, encoding: str = DEFAULT_ENCODING) -> bytes:
+    """The encoding of the content to UTF-8 with LF line ends. A final Ctrl-Z, the DOS end-of-file mark, is
+    dropped. Strict: bytes that are not valid raise UnicodeDecodeError, and nothing is replaced (ADR-0022)."""
+    text = decode(data, encoding, strict=True).replace("\r\n", "\n")
     return text.removesuffix("\x1a").encode("utf-8")
 
 
@@ -137,6 +139,13 @@ def build_history(conn: sqlite3.Connection, config: Config, workspace: Path, nam
             if reason:
                 history.skipped[reason] += 1
                 continue
+            encoding = encoding_of(conn, member["hash"])
+            data = blob_path(workspace, member["hash"]).read_bytes()
+            try:
+                content = to_text(data, encoding)
+            except UnicodeDecodeError:
+                history.skipped[f"not valid {encoding}"] += 1
+                continue
             stamp, date_text, date_short = _date_of(member, previous)
             previous = stamp
             origins = sorted({r["logical_path"] for r in conn.execute("SELECT logical_path FROM location WHERE hash=?", (member["hash"],))})
@@ -148,9 +157,8 @@ def build_history(conn: sqlite3.Connection, config: Config, workspace: Path, nam
                 f"{filename}: version {number} of {len(members)}", "", *listed, f"Date: {date_text}",
                 f"Authorship: {value}", f"Original-SHA256: {member['hash']}", "Generated-by: kurator", "",
             ])
-            data = blob_path(workspace, member["hash"]).read_bytes()
             summary = f"version {number}/{len(members)}  {date_short}  {value}"
-            commits.append(Commit("", filename, to_text(data), message, stamp, summary))
+            commits.append(Commit("", filename, content, message, stamp, summary))
         if commits:
             built.append(commits)
     built.sort(key=lambda commits: -len(commits))  # stable: equal sizes keep the order of language and lineage

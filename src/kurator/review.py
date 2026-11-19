@@ -26,10 +26,12 @@ from .preview import (
 )
 from .aisuggest import suggestion_for
 from .review_ai import AiPages
+from .review_encoding import EncodingPages
 from .review_packages import PackagePages
 from .review_tidy import TidyPages
 from .review_rules import RulePages
 from .scan import blob_path
+from .textcodec import encoding_of
 from .webbase import HASH as _HASH, LABELS, BadRequest, safe_back as _safe_back, with_done as _with_done
 from .timeline import YearFilter, period_text, year_bar, year_fields, year_of
 
@@ -187,7 +189,7 @@ def _decide_form(digest: str, value: str, back: str, scope="family", big=False, 
     )
 
 
-class App(RulePages, AiPages, PackagePages, TidyPages):
+class App(RulePages, AiPages, PackagePages, TidyPages, EncodingPages):
     def __init__(self, workspace: Path, config: Config):
         self.workspace = workspace
         self.config = config
@@ -517,7 +519,7 @@ class App(RulePages, AiPages, PackagePages, TidyPages):
             return f'<pre class="ansi">{render_textmode(data)}</pre>'
         if looks_like_text(data):
             cut = '<p class="muted">Truncated to 1 MB.</p>' if len(data) > 1_000_000 else ""
-            return f'{cut}{self._text_view(conn, digest, decode_text(data))}'
+            return f'{cut}{self._text_view(conn, digest, decode_text(data, encoding_of(conn, digest)))}'
         return f'<p class="muted">No preview for this format. Start of the file:</p><pre class="file">{e(hex_dump(data))}</pre>'
 
     def _text_view(self, conn, digest: str, text: str) -> str:
@@ -537,6 +539,7 @@ class App(RulePages, AiPages, PackagePages, TidyPages):
         )
         return (
             '<div class="mark-tools">'
+            + self.enc_card(conn, digest, back)
             + (self.ai_card(suggestion, back) if suggestion else self.ai_ask_line(conn, digest, text))
             +
             f'<form class="mark-form card" method="post" action="/annotate">'
@@ -545,6 +548,7 @@ class App(RulePages, AiPages, PackagePages, TidyPages):
             '<p class="muted" data-selected>Select text below to mark evidence, such as a notice or a name. Key <kbd>a</kbd> jumps here.</p>'
             f'<select name="meaning">{options}</select> <button disabled>Mark selection</button></form>'
             + (f'<ul class="notes">{listed}</ul>' if listed else "")
+            + self.enc_detached(conn, digest, back)
             + f'</div><pre class="file" data-hash="{digest}">{_highlight(text, marked)}</pre>'
         )
 
@@ -579,8 +583,8 @@ class App(RulePages, AiPages, PackagePages, TidyPages):
     def page_diff(self, conn, query) -> str:
         first, second = self._hash(query, "a"), self._hash(query, "b")
         family = _family_of(conn, second)
-        a_lines = decode_text(self.read_blob(first)).split("\n")
-        b_lines = decode_text(self.read_blob(second)).split("\n")
+        a_lines = decode_text(self.read_blob(first), encoding_of(conn, first)).split("\n")
+        b_lines = decode_text(self.read_blob(second), encoding_of(conn, second)).split("\n")
         back = f'<p><a href="{family_url(second)}">Back to lineage</a></p>' if family else ""
         head = f'{back}<h1>Comparison{(" of " + e(family["name"])) if family else ""}</h1>'
         if len(a_lines) + len(b_lines) > DIFF_MAX_LINES:
@@ -765,7 +769,8 @@ class App(RulePages, AiPages, PackagePages, TidyPages):
         try:
             start, end = int(form.get("start", "")), int(form.get("end", ""))
             meaning = form.get("meaning", "")
-            add_annotation(conn, digest, decode_text(self.read_blob(digest)), start, end, meaning)
+            encoding = encoding_of(conn, digest)
+            add_annotation(conn, digest, decode_text(self.read_blob(digest), encoding), start, end, meaning, encoding)
         except ValueError as error:
             raise BadRequest(str(error)) from error
         self._apply_annotations(conn, [digest], meaning)
@@ -810,11 +815,12 @@ def make_handler(app: App, port_holder: list[int]):
     pages = {
         "/": app.page_queue, "/family": app.page_family, "/blob": app.page_blob, "/preview": app.page_preview, "/diff": app.page_diff,
         "/browse": app.page_browse, "/damaged": app.page_damaged,
-        "/decide-check": app.page_decide_check, "/ai": app.page_ai, "/packages": app.page_packages, "/tidy": app.page_tidy, "/tidy-publishers": app.page_tidy_publishers, "/tidy-libraries": app.page_tidy_libraries, "/tidy-library": app.page_tidy_library, "/tidy-packages": app.page_tidy_packages, "/tidy-package": app.page_tidy_package, "/tidy-rule": app.page_tidy_rule, "/package": app.page_package, "/rules": app.page_rules, "/rule": app.page_rule, "/rule-new": app.page_rule_new,
+        "/decide-check": app.page_decide_check, "/encoding": app.page_encoding, "/ai": app.page_ai, "/packages": app.page_packages, "/tidy": app.page_tidy, "/tidy-publishers": app.page_tidy_publishers, "/tidy-libraries": app.page_tidy_libraries, "/tidy-library": app.page_tidy_library, "/tidy-packages": app.page_tidy_packages, "/tidy-package": app.page_tidy_package, "/tidy-rule": app.page_tidy_rule, "/package": app.page_package, "/rules": app.page_rules, "/rule": app.page_rule, "/rule-new": app.page_rule_new,
     }
     actions = {
         "/tidy-pkg-rename": app.action_tidy_pkg_rename, "/tidy-pkg-name-reset": app.action_tidy_pkg_name_reset, "/tidy-pkg-publisher": app.action_tidy_pkg_publisher, "/tidy-pkg-publisher-reset": app.action_tidy_pkg_publisher_reset, "/tidy-lib-rename": app.action_tidy_lib_rename, "/tidy-lib-name-reset": app.action_tidy_lib_name_reset, "/tidy-pub-add": app.action_tidy_pub_add, "/tidy-pub-remove": app.action_tidy_pub_remove, "/tidy-lib-confirm": app.action_tidy_lib_confirm, "/tidy-lib-reject": app.action_tidy_lib_reject, "/tidy-lib-restore": app.action_tidy_lib_restore, "/tidy-lib-undo": app.action_tidy_lib_undo, "/tidy-pkg-confirm": app.action_tidy_pkg_confirm, "/tidy-pkg-reject": app.action_tidy_pkg_reject, "/tidy-pkg-restore": app.action_tidy_pkg_restore, "/tidy-pkg-undo": app.action_tidy_pkg_undo, "/tidy-confirm": app.action_tidy_confirm, "/tidy-reject": app.action_tidy_reject, "/tidy-restore": app.action_tidy_restore, "/tidy-undo": app.action_tidy_undo, "/package-confirm": app.action_package_confirm, "/package-reject": app.action_package_reject, "/package-restore": app.action_package_restore, "/ai-ask": app.action_ai_ask, "/ai-accept": app.action_ai_accept, "/ai-dismiss": app.action_ai_dismiss, "/decide": app.action_decide, "/date": app.action_date, "/split": app.action_split, "/merge": app.action_merge,
         "/annotate": app.action_annotate, "/unannotate": app.action_unannotate,
+        "/encoding-set": app.action_encoding_set, "/encoding-reset": app.action_encoding_reset, "/unannotate-detached": app.action_unannotate_detached,
         "/rule-create": app.action_rule_create, "/rule-confirm": app.action_rule_confirm, "/rule-reject": app.action_rule_reject,
         "/rule-restore": app.action_rule_restore, "/rule-delete": app.action_rule_delete,
     }

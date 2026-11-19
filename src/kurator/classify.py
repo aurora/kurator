@@ -16,6 +16,7 @@ from .decisions import apply_decisions
 from .filetypes import KINDS, extension_of as _ext
 from .pascal import looks_like_pascal, parse_pascal
 from .scan import blob_path
+from .textcodec import DEFAULT_ENCODING, apply_encodings, build_rules, decode, encoding_of
 
 MAX_TEXT_BYTES = 4_000_000
 FIRST_PLAUSIBLE_YEAR = 1981
@@ -186,7 +187,7 @@ def _sniff_language(text: str) -> str | None:
     return None
 
 
-def _analyze_blobs(conn: sqlite3.Connection, workspace: Path, config: Config, log) -> None:
+def _analyze_blobs(conn: sqlite3.Connection, workspace: Path, config: Config, log, only: list[str] | None = None) -> None:
     names = defaultdict(Counter)
     for row in conn.execute("SELECT hash, name FROM location"):
         names[row["hash"]][row["name"]] += 1
@@ -195,7 +196,10 @@ def _analyze_blobs(conn: sqlite3.Connection, workspace: Path, config: Config, lo
     archives = {
         r["hash"] for r in conn.execute("SELECT hash FROM archive WHERE status IN ('ok','partial','encrypted','failed')")
     }
-    blobs = conn.execute("SELECT hash, size, mime FROM blob").fetchall()
+    blobs = conn.execute("SELECT hash, size, mime, encoding FROM blob").fetchall()
+    if only is not None:
+        wanted = set(only)
+        blobs = [blob for blob in blobs if blob["hash"] in wanted]
     for index, blob in enumerate(blobs, 1):
         digest = blob["hash"]
         counter = names.get(digest)
@@ -207,7 +211,7 @@ def _analyze_blobs(conn: sqlite3.Connection, workspace: Path, config: Config, lo
         if blob["size"] <= MAX_TEXT_BYTES:
             data = blob_path(workspace, digest).read_bytes()
             if _is_text(data, blob["mime"]):
-                text = data.decode("cp437")
+                text = decode(data, blob["encoding"] or DEFAULT_ENCODING)
         if kind == "source" and text is None:
             kind, language = None, None
         if digest in archives:
@@ -256,6 +260,19 @@ def _analyze_blobs(conn: sqlite3.Connection, workspace: Path, config: Config, lo
             log(f"  contents analysed: {index}/{len(blobs)}")
 
 
+def reanalyse_content(conn: sqlite3.Connection, workspace: Path, config: Config, digest: str) -> None:
+    """After the encoding of one content changed: derives what depends on its text again, for this content only."""
+    row = conn.execute("SELECT kind FROM blob WHERE hash=?", (digest,)).fetchone()
+    if row is None or row["kind"] == "damaged":
+        return
+    for table in ("mark", "text_year", "pascal_module"):
+        conn.execute(f"DELETE FROM {table} WHERE hash=?", (digest,))
+    _analyze_blobs(conn, workspace, config, lambda _: None, only=[digest])
+    conn.execute("UPDATE blob SET proposal=authorship WHERE hash=?", (digest,))
+    apply_decisions(conn)
+    apply_annotation_authorship(conn, [digest], config)
+
+
 def _propagate_authorship(conn: sqlite3.Connection) -> int:
     """Unmarked code next to own code counts as "likely_own" and stays open for review."""
     own_dirs = set()
@@ -275,14 +292,14 @@ def _propagate_authorship(conn: sqlite3.Connection) -> int:
     return len(updates)
 
 
-def _lines(workspace: Path, digest: str) -> frozenset[str]:
+def _lines(conn: sqlite3.Connection, workspace: Path, digest: str) -> frozenset[str]:
     """Lines for comparing content, without the boilerplate that nearly every file contains."""
-    text = blob_path(workspace, digest).read_bytes().decode("cp437")
+    text = decode(blob_path(workspace, digest).read_bytes(), encoding_of(conn, digest))
     normalized = (" ".join(line.split()).upper() for line in text.splitlines())
     return frozenset(line for line in normalized if line and not _BOILERPLATE.fullmatch(line))
 
 
-def _lineages(workspace: Path, hashes: list[str]) -> list[list[str]]:
+def _lineages(conn: sqlite3.Connection, workspace: Path, hashes: list[str]) -> list[list[str]]:
     """Separates files of the same name into lineages: similar content belongs together."""
     parent = {h: h for h in hashes}
 
@@ -292,7 +309,7 @@ def _lineages(workspace: Path, hashes: list[str]) -> list[list[str]]:
             item = parent[item]
         return item
 
-    sets = {h: _lines(workspace, h) for h in hashes}
+    sets = {h: _lines(conn, workspace, h) for h in hashes}
     for i, first in enumerate(hashes):
         for second in hashes[i + 1:]:
             a, b = sets[first], sets[second]
@@ -358,7 +375,7 @@ def _build_group(conn: sqlite3.Connection, workspace: Path, name: str, language:
         if row:
             pins[row["label"]].append(digest)
             pinned.add(digest)
-    groups = list(pins.values()) + _lineages(workspace, [h for h in hashes if h not in pinned])
+    groups = list(pins.values()) + _lineages(conn, workspace, [h for h in hashes if h not in pinned])
     groups.sort(key=len, reverse=True)
     for lineage, members in enumerate(groups, 1):
         family_id = conn.execute(
@@ -404,7 +421,8 @@ def _spread_family_authorship(conn: sqlite3.Connection) -> int:
 def classify(conn: sqlite3.Connection, workspace: Path, config: Config, log=print) -> None:
     for table in DERIVED_TABLES:
         conn.execute(f"DELETE FROM {table}")
-    log(f"  {build_locations(conn)} Fundorte aufgebaut")
+    log(f"  {build_locations(conn)} places built")
+    log(f"  {apply_encodings(conn, build_rules(config.encoding_rules), config.encoding_default)} contents read in a non-default encoding")
     conn.commit()
     _run_file(workspace, conn, log)
     _analyze_blobs(conn, workspace, config, log)
@@ -413,6 +431,6 @@ def classify(conn: sqlite3.Connection, workspace: Path, config: Config, log=prin
     log(f"  {apply_decisions(conn)} decisions applied")
     conn.commit()
     log(f"  {_propagate_authorship(conn)} files next to own code marked as likely own")
-    log(f"  {build_families(conn, workspace)} Versionsfamilien gebildet")
+    log(f"  {build_families(conn, workspace)} lineage groups built")
     log(f"  {_spread_family_authorship(conn)} more versions assigned through their family")
     conn.commit()

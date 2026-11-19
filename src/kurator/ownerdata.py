@@ -13,13 +13,14 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .annotations import export_annotations, import_annotations
+from .annotations import export_annotations, import_annotations, reanchor
 from .decisions import AUTHORSHIP_VALUES
 from .preview import decode_text
 from .publishers import add_publisher
 from .restore import safe_rel
 from .scan import blob_path
 from .rules import normalise_pattern
+from .textcodec import DEFAULT_ENCODING, check_encoding
 from .tidynames import KINDS as NAME_KINDS, valid_name
 
 HASH = re.compile(r"[0-9a-f]{64}")
@@ -29,7 +30,7 @@ MAX_TEXT = 2000
 MAX_BASIS = 200
 
 KINDS = (
-    "authorship", "version_dates", "lineage_pins", "annotations", "placements", "tidy_names", "tidy_publishers",
+    "authorship", "version_dates", "lineage_pins", "encoding_choices", "annotations", "placements", "tidy_names", "tidy_publishers",
     "tidy_exceptions", "package_exceptions", "note_rules", "rule_exceptions",
 )
 
@@ -49,6 +50,7 @@ def export_all(conn: sqlite3.Connection) -> dict[str, list[dict]]:
         "authorship": rows("SELECT * FROM decision ORDER BY hash"),
         "version_dates": rows("SELECT * FROM version_date ORDER BY hash"),
         "lineage_pins": rows("SELECT * FROM lineage_pin ORDER BY hash"),
+        "encoding_choices": rows("SELECT * FROM encoding_choice ORDER BY hash"),
         "annotations": export_annotations(conn),
         "placements": rows("SELECT * FROM placement ORDER BY hash"),
         "tidy_names": rows("SELECT * FROM tidy_name ORDER BY kind, key"),
@@ -98,6 +100,18 @@ def _pin(conn, row) -> bool:
     if not (_hash(row.get("hash")) and _text(row.get("label"), MAX_KEY)):
         return False
     conn.execute("INSERT OR REPLACE INTO lineage_pin VALUES (?,?)", (row["hash"], row["label"]))
+    return True
+
+
+def _encoding_choice(conn, row) -> bool:
+    if not (_hash(row.get("hash")) and _text(row.get("chosen_at"), 40)):
+        return False
+    try:
+        encoding = check_encoding(row.get("encoding"))
+    except ValueError:
+        return False
+    conn.execute("INSERT OR REPLACE INTO encoding_choice(hash, encoding, chosen_at) VALUES (?,?,?)", (row["hash"], encoding, row["chosen_at"]))
+    conn.execute("UPDATE blob SET encoding=?, encoding_basis='choice' WHERE hash=?", (encoding, row["hash"]))
     return True
 
 
@@ -177,15 +191,16 @@ def _rule_exception(conn, row) -> bool:
 
 # The rules come before their exceptions.
 _IMPORTERS: tuple[tuple[str, Callable], ...] = (
-    ("authorship", _authorship), ("version_dates", _version_date), ("lineage_pins", _pin), ("placements", _placement),
+    ("authorship", _authorship), ("version_dates", _version_date), ("lineage_pins", _pin), ("encoding_choices", _encoding_choice),
+    ("placements", _placement),
     ("tidy_names", _name), ("tidy_publishers", _publisher), ("tidy_exceptions", _tidy_exception),
     ("package_exceptions", _package_exception), ("note_rules", _rule), ("rule_exceptions", _rule_exception),
 )
 
 
-def import_all(conn: sqlite3.Connection, data, workspace: Path, load_text: Callable[[str], str | None] | None = None) -> Report:
-    """Takes over what is valid. `load_text` supplies the text of a content for the markings, which carry only
-    their range. Raises ValueError if the file is not an object."""
+def import_all(conn: sqlite3.Connection, data, workspace: Path, load_text: Callable[[str, str], str | None] | None = None) -> Report:
+    """Takes over what is valid. `load_text(hash, encoding)` supplies the text of a content for the markings, which
+    carry only their range and the encoding it was made under. Raises ValueError if the file is not an object."""
     if not isinstance(data, dict):
         raise ValueError("The file is not an export of Kurator: it should hold an object with the parts of the data.")
     report = Report(ignored=sorted(set(data) - set(KINDS)))
@@ -205,14 +220,25 @@ def import_all(conn: sqlite3.Connection, data, workspace: Path, load_text: Calla
         imported, skipped = import_annotations(conn, rows, load_text)
         report.taken["annotations"] += imported
         report.skipped["annotations"] += skipped + len(notes) - len(rows)
+        _settle_annotations(conn, workspace, {r["hash"] for r in rows if _hash(r.get("hash"))})
     elif notes:
         report.skipped["annotations"] += len(notes) if isinstance(notes, list) else 1
     return report
 
 
-def _text_of(workspace: Path, digest: str) -> str | None:
+def _text_of(workspace: Path, digest: str, encoding: str) -> str | None:
     path = blob_path(workspace, digest)
-    return decode_text(path.read_bytes()) if path.is_file() else None
+    return decode_text(path.read_bytes(), encoding) if path.is_file() else None
+
+
+def _settle_annotations(conn: sqlite3.Connection, workspace: Path, digests: set[str]) -> None:
+    """A marking was made under the encoding its exporter used. If this catalog reads the content differently
+    (ADR-0022), the marking is found again in that reading, or detached."""
+    for digest in sorted(digests):
+        path = blob_path(workspace, digest)
+        row = conn.execute("SELECT encoding FROM blob WHERE hash=?", (digest,)).fetchone()
+        if path.is_file() and row is not None:
+            reanchor(conn, digest, path.read_bytes(), row["encoding"] or DEFAULT_ENCODING)
 
 
 def export_decisions(conn: sqlite3.Connection, target: Path) -> int:
@@ -228,4 +254,4 @@ def import_decisions(conn: sqlite3.Connection, source: Path, workspace: Path) ->
         data = json.loads(source.read_text(encoding="utf-8"))
     except ValueError as error:
         raise ValueError(f"{source} is not a JSON file: {error}") from error
-    return import_all(conn, data, workspace, lambda digest: _text_of(workspace, digest))
+    return import_all(conn, data, workspace, lambda digest, encoding: _text_of(workspace, digest, encoding))

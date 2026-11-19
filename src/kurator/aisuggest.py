@@ -15,6 +15,7 @@ from datetime import datetime
 from .aiclient import AiError, AiQuotaError
 from .aigate import SENDABLE_KINDS, Candidate, gate_content
 from .annotations import MAX_MARKED, add_annotation
+from .textcodec import encoding_of
 from .classify import text_authorship
 from .config import Config
 
@@ -234,7 +235,7 @@ def accept_suggestion(conn: sqlite3.Connection, digest: str, model: str, version
     if not quotes or any(text[q.start:q.end] != q.text for q in quotes):
         raise ValueError("The suggestion does not match the text of this content.")
     for quote in quotes:
-        add_annotation(conn, digest, text, quote.start, quote.end, "author")
+        add_annotation(conn, digest, text, quote.start, quote.end, "author", encoding_of(conn, digest))
     conn.execute(
         "UPDATE ai_suggestion SET status='accepted' WHERE hash=? AND model=? AND prompt_version=?",
         (digest, model, version),

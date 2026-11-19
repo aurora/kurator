@@ -132,3 +132,10 @@ ul.notes li a { white-space: nowrap; }
 .rule-form { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
 .rule-form input[name="pattern"] { flex: 1 1 22em; padding: 3px 6px; }
 td.num { text-align: right; }
+.enc-card { padding: 8px 10px; margin-bottom: 6px; }
+.enc-card p { margin: 0 0 4px; }
+.enc-card input[name="encoding"] { padding: 3px 6px; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.cols > div { min-width: 0; }
+.cols pre.file { max-height: 22em; overflow: auto; }
+@media (max-width: 700px) { .cols { grid-template-columns: 1fr; } }

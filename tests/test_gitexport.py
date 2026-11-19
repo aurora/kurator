@@ -35,6 +35,17 @@ class Convert(unittest.TestCase):
         self.assertEqual(to_text(b"plain\n"), b"plain\n")
 
 
+class ConvertEncodings(unittest.TestCase):
+    def test_the_encoding_of_the_content_decides_the_letters(self):
+        self.assertEqual(to_text(b"Bj\x9brn", "cp850"), "Bjørn".encode("utf-8"))
+        self.assertEqual(to_text(b"Bj\x9brn", "cp437"), "Bj¢rn".encode("utf-8"))
+        self.assertEqual(to_text("Bjørn".encode("utf-8"), "utf-8"), "Bjørn".encode("utf-8"))
+
+    def test_bytes_that_are_not_valid_raise_an_error(self):
+        with self.assertRaises(UnicodeDecodeError):
+            to_text(b"Bj\x9brn", "utf-8")
+
+
 class Names(unittest.TestCase):
     def test_file_names_are_made_safe(self):
         self.assertEqual(safe_filename("GRIDLIB.PAS"), "GRIDLIB.PAS")
@@ -173,6 +184,16 @@ class LeftOut(Catalog):
             {"third-party code": 1, "no authorship": 1, "damaged": 1, "sensitive path": 2},
         )
         self.assertIn("version 7 of 7", history.branches["main"][1].message)
+
+    def test_a_version_is_read_in_its_own_encoding_and_never_with_replacement_characters(self):
+        family = self.lineage()
+        good = self.version(family, 0, data=b"Bj\x9brn\r\n")
+        bad = self.version(family, 1, data=b"Bj\x9brn\r\n")
+        self.conn.execute("UPDATE blob SET encoding='cp850' WHERE hash=?", (good,))
+        self.conn.execute("UPDATE blob SET encoding='utf-8' WHERE hash=?", (bad,))
+        history = self.history()
+        self.assertEqual([c.content for c in history.branches["main"]], ["Bjørn\n".encode("utf-8")])
+        self.assertEqual(dict(history.skipped), {"not valid utf-8": 1})
 
     def test_a_missing_original_is_left_out(self):
         family = self.lineage()

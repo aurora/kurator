@@ -6,6 +6,8 @@ import struct
 import zlib
 from collections import Counter
 
+from .textcodec import DEFAULT_ENCODING, reading_text
+
 MAX_TEXT_BYTES = 1_000_000
 MAX_PIXELS = 4_000_000
 _ANSI_MAX_ROWS = 2000
@@ -248,10 +250,9 @@ def render_ansi(data: bytes) -> str:
     return _cells_to_html(cells)
 
 
-def decode_text(data: bytes) -> str:
-    """Source files of the DOS era are CP437. Control characters are not passed through."""
-    text = data[:MAX_TEXT_BYTES].decode("cp437").replace("\r\n", "\n").replace("\r", "\n")
-    return re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", "·", text)
+def decode_text(data: bytes, encoding: str = DEFAULT_ENCODING) -> str:
+    """The text as the owner reads and marks it (ADR-0022). Control characters are not passed through."""
+    return reading_text(data, encoding)
 
 
 def looks_like_text(data: bytes) -> bool:

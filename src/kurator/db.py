@@ -20,7 +20,15 @@ CREATE TABLE IF NOT EXISTS blob (
     kind TEXT,
     language TEXT,
     authorship TEXT,                -- effective value: the decision, otherwise the proposal
-    proposal TEXT                   -- the tool's proposal, kept after a decision
+    proposal TEXT,                  -- the tool's proposal, kept after a decision
+    encoding TEXT,                  -- how its bytes are read as text (ADR-0022), derived by classify
+    encoding_basis TEXT             -- choice, rule N or default
+);
+-- The owner's choice of encoding for one content (ADR-0022). Human input, keyed by content hash.
+CREATE TABLE IF NOT EXISTS encoding_choice (
+    hash TEXT PRIMARY KEY,
+    encoding TEXT NOT NULL,
+    chosen_at TEXT NOT NULL
 );
 -- Human decisions. They are tied to the content and survive every recalculation.
 CREATE TABLE IF NOT EXISTS decision (
@@ -40,9 +48,23 @@ CREATE TABLE IF NOT EXISTS annotation (
     before TEXT NOT NULL,           -- context on the same line, to find the range again
     after TEXT NOT NULL,
     created_at TEXT NOT NULL,
+    encoding TEXT NOT NULL DEFAULT 'cp437',   -- the encoding the offsets were made under (ADR-0022)
     UNIQUE (hash, start, end, meaning)
 );
 CREATE INDEX IF NOT EXISTS annotation_hash ON annotation(hash);
+-- Markings that were not found again after the encoding of their content changed (ADR-0022). Nothing uses them:
+-- the owner reads their old text in the review and removes them or marks the evidence again.
+CREATE TABLE IF NOT EXISTS annotation_detached (
+    id INTEGER PRIMARY KEY,
+    hash TEXT NOT NULL,
+    meaning TEXT NOT NULL,
+    text TEXT NOT NULL,
+    before TEXT NOT NULL,
+    after TEXT NOT NULL,
+    encoding TEXT NOT NULL,         -- the encoding the text was read under
+    detached_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS annotation_detached_hash ON annotation_detached(hash);
 -- Rules from annotations (ADR-0012). The owner's input: a text pattern and the meaning it suggests.
 CREATE TABLE IF NOT EXISTS note_rule (
     id INTEGER PRIMARY KEY,
@@ -214,6 +236,12 @@ def connect(workspace: Path) -> sqlite3.Connection:
         conn.execute("DROP TABLE family_member")
         conn.execute("DELETE FROM family")
     conn.executescript(SCHEMA)
-    if "proposal" not in [row["name"] for row in conn.execute("PRAGMA table_info(blob)")]:
-        conn.execute("ALTER TABLE blob ADD COLUMN proposal TEXT")
+    for table, column, definition in (
+        ("blob", "proposal", "TEXT"),
+        ("blob", "encoding", "TEXT"),
+        ("blob", "encoding_basis", "TEXT"),
+        ("annotation", "encoding", "TEXT NOT NULL DEFAULT 'cp437'"),
+    ):
+        if column not in [row["name"] for row in conn.execute(f"PRAGMA table_info({table})")]:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
     return conn

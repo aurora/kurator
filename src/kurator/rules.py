@@ -10,11 +10,9 @@ from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
-from pathlib import Path
 
 from .annotations import MEANINGS, add_annotation
-from .preview import decode_text, looks_like_text
-from .scan import blob_path
+from .textcodec import encoding_of
 
 ANY_NUMBER = "<n>"
 MIN_LITERAL = 4
@@ -35,15 +33,6 @@ class Hit:
     before: str
     matched: str
     after: str
-
-
-def text_of(workspace: Path, digest: str) -> str | None:
-    """The text exactly as the preview shows it, so offsets agree. None for anything that is not text."""
-    path = blob_path(workspace, digest)
-    if not path.is_file():
-        return None
-    data = path.read_bytes()
-    return decode_text(data) if looks_like_text(data) else None
 
 
 def pattern_from_text(text: str, any_number: bool) -> str:
@@ -174,7 +163,7 @@ def confirm_hits(
         try:
             if match is None:
                 raise ValueError("No match")
-            add_annotation(conn, digest, text, match.start(), match.end(), rule["meaning"])
+            add_annotation(conn, digest, text, match.start(), match.end(), rule["meaning"], encoding_of(conn, digest))
             confirmed += 1
         except ValueError:
             skipped += 1

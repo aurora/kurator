@@ -132,14 +132,14 @@ class ExportImport(AnnotationCase):
         rows = export_annotations(self.conn)
         self.assertEqual([r["meaning"] for r in rows], ["year", "owner"])
         for row in rows:
-            self.assertEqual(set(row), {"hash", "start", "end", "meaning", "created_at"})
+            self.assertEqual(set(row), {"hash", "start", "end", "meaning", "encoding", "created_at"})
             self.assertNotIn("Borland", str(row))
 
     def test_import_takes_the_text_from_the_content(self):
         self.mark("Borland International")
         rows = export_annotations(self.conn)
         self.conn.execute("DELETE FROM annotation")
-        self.assertEqual(import_annotations(self.conn, rows, lambda digest: TEXT), (1, 0))
+        self.assertEqual(import_annotations(self.conn, rows, lambda digest, encoding: TEXT), (1, 0))
         (row,) = annotations_of(self.conn, DIGEST)
         self.assertEqual(row["text"], "Borland International")
         self.assertEqual(row["before"], "{ (c) 1991 ")
@@ -147,8 +147,8 @@ class ExportImport(AnnotationCase):
     def test_import_twice_changes_nothing(self):
         self.mark("1991", "year")
         rows = export_annotations(self.conn)
-        import_annotations(self.conn, rows, lambda digest: TEXT)
-        import_annotations(self.conn, rows, lambda digest: TEXT)
+        import_annotations(self.conn, rows, lambda digest, encoding: TEXT)
+        import_annotations(self.conn, rows, lambda digest, encoding: TEXT)
         self.assertEqual(len(annotations_of(self.conn, DIGEST)), 1)
 
     def test_import_skips_what_cannot_be_checked(self):
@@ -159,7 +159,7 @@ class ExportImport(AnnotationCase):
             {"hash": DIGEST, "start": 0, "end": 5, "meaning": "year", "created_at": "x"},
             {"hash": DIGEST, "start": 0, "end": 5, "meaning": "colour", "created_at": "x"},
         ]
-        loader = lambda digest: TEXT if digest == DIGEST else None
+        loader = lambda digest, encoding: TEXT if digest == DIGEST else None
         self.assertEqual(import_annotations(self.conn, rows, loader), (1, 4))
         self.assertEqual(len(annotations_of(self.conn, DIGEST)), 1)
 

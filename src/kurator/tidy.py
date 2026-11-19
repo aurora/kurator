@@ -9,6 +9,7 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import datetime
 
+from .paths import glob_regex
 from .restore import safe_rel
 
 
@@ -26,25 +27,6 @@ class Hit:
     rel: str  # the path inside the category folder
     path: str  # the place that matched
     kind: str | None
-
-
-def glob_regex(pattern: str) -> re.Pattern:
-    """`**` matches anything, `*` and `?` stay inside one folder or archive. Case does not matter."""
-    out, index = [], 0
-    while index < len(pattern):
-        if pattern.startswith("**", index):
-            out.append(".*")
-            index += 2
-        elif pattern[index] == "*":
-            out.append("(?:[^/!]|!(?!/))*")  # a name may hold "!", but not the "!/" that opens an archive
-            index += 1
-        elif pattern[index] == "?":
-            out.append("(?:[^/!]|!(?!/))")
-            index += 1
-        else:
-            out.append(re.escape(pattern[index]))
-            index += 1
-    return re.compile("".join(out), re.I)
 
 
 def anchor_of(pattern: str) -> str:

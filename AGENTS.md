@@ -104,6 +104,10 @@ distrobox enter kurator -- python3 -I tests/test_ownerdata.py
 ```
 
 ```bash
+distrobox enter kurator -- python3 -I tests/test_encoding.py
+```
+
+```bash
 bin/kurator review
 ```
 
@@ -142,6 +146,10 @@ Add every new external tool to `scripts/setup-distrobox.sh`. It is the only list
 | `src/kurator/review_tidy.py` | Review pages for the tidy rules: list, hits per rule, confirm, remove, take back; a mixin |
 | `src/kurator/tidypackages.py` | Proposals by package for the tidy archive: what a package holds, its publisher, confirming (ADR-0020) |
 | `src/kurator/tidylibraries.py` | Libraries for the tidy archive: own units that several programs use, in numbered version folders (ADR-0020) |
+| `src/kurator/textcodec.py` | The one place that turns bytes into text: encodings, rules, the owner's choice, the default (ADR-0022) |
+| `src/kurator/reencode.py` | The owner changes how a content is read, and what follows: markings, analysis, lineages (ADR-0022) |
+| `src/kurator/encodings.py` | Report: how texts are read, conflicts between rules, where UTF-8 is likely |
+| `src/kurator/review_encoding.py` | Review pages for the encoding of a content: card, check, change, lost markings; a mixin |
 | `src/kurator/tidynames.py` | Names the owner chose in the review: package, library, publisher of a package (ADR-0021) |
 | `src/kurator/publishers.py` | The publisher list from configuration and catalog, and candidates from the owner's markings (ADR-0021) |
 | `src/kurator/gaps.py` | Contents the catalog could not name, grouped by extension |

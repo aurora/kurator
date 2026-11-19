@@ -14,6 +14,7 @@ from .aisuggest import (
     status_counts,
 )
 from .preview import decode_text
+from .textcodec import Texts, encoding_of
 from .webbase import LABELS, BadRequest, parse_id, with_done
 
 QUOTE_SHOWN = 160
@@ -103,7 +104,7 @@ class AiPages:
     def action_ai_accept(self, conn, form) -> str:
         digest, model, version = self._suggestion_target(form)
         try:
-            accept_suggestion(conn, digest, model, version, decode_text(self.read_blob(digest)))
+            accept_suggestion(conn, digest, model, version, decode_text(self.read_blob(digest), encoding_of(conn, digest)))
         except ValueError as error:
             raise BadRequest(str(error)) from error
         self._apply_annotations(conn, [digest], "author")
@@ -123,6 +124,6 @@ class AiPages:
             raise BadRequest("No AI provider is set in kurator.toml.")
         message = ask_about(
             conn, self.config, digest, lambda system, user: complete(provider, system, user), provider.model,
-            self._load_text,
+            Texts(conn, self.workspace).load,
         )
         return "/blob?" + urlencode({"h": digest, "aimsg": message})

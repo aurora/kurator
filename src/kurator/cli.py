@@ -17,6 +17,7 @@ from .db import connect
 from .ownerdata import export_decisions, import_decisions
 from .buildability import analyse, format_report
 from .coverage import analyse as analyse_coverage, format_report as format_coverage
+from .encodings import analyse as analyse_encodings, format_report as format_encodings
 from .tidy import compile_rules, confirm_hits, exception_count, find_hits, undo_rule
 from .publishers import candidates, publisher_sources
 from .tidylibraries import find_libraries
@@ -26,7 +27,7 @@ from .restore import find_places, plan_snapshot, write_snapshot
 from .gitexport import build_history, format_dry_run, safe_filename, write_repository
 from .gaps import GAP_KINDS, format_gaps, gaps_of_kind, undeclared_pascal
 from .report import write_report
-from .rules import text_of
+from .textcodec import Texts
 from .review import create_server
 from .salvage import process_all
 from .scan import scan_source
@@ -138,7 +139,7 @@ def _ai_suggest(args, conn, config) -> int:
     if provider is None:
         print("No provider chosen. Set [ai] provider in kurator.toml (see kurator.example.toml).")
         return 1
-    plan = plan_run(conn, config, lambda digest: text_of(args.workspace, digest))
+    plan = plan_run(conn, config, Texts(conn, args.workspace).load)
     todo = planned(config, unasked(conn, credit_first(conn, plan.send, config.credit_files), provider.model), args.limit)
     host = provider.base_url.split("/")[2]
     print(f"Provider: {provider.name} ({host}), model {provider.model}")
@@ -200,7 +201,7 @@ def _cmd_ai(args, conn, config) -> int:
         return _ai_suggest(args, conn, config)
     if args.action == "show":
         return _ai_show(conn, config)
-    plan = plan_run(conn, config, lambda digest: text_of(args.workspace, digest))
+    plan = plan_run(conn, config, Texts(conn, args.workspace).load)
     print(f"Would send: {len(plan.send)} contents, {plan.characters} characters (start of each file only)")
     for reason, count in sorted(plan.withheld.items()):
         print(f"Held back: {count} contents, {reason}")
@@ -277,6 +278,12 @@ def _cmd_restore(args, conn, config) -> int:
 def _cmd_coverage(args, conn, config) -> int:
     """How much of the catalog has a kind, an origin and a place to belong, as a base for a curated archive."""
     print(format_coverage(analyse_coverage(conn, config), args.top))
+    return 0
+
+
+def _cmd_encodings(args, conn, config) -> int:
+    """How texts are read, where rules disagree and where UTF-8 is likely. Proposes; the owner decides (ADR-0022)."""
+    print(format_encodings(analyse_encodings(conn, args.workspace, config), args.top))
     return 0
 
 
@@ -427,6 +434,9 @@ def main(argv: list[str] | None = None) -> int:
     coverage = commands.add_parser("coverage", help="report: how far kinds, authorship and packages settle the catalog")
     coverage.add_argument("--top", type=int, default=15, help="places shown")
     coverage.set_defaults(handler=_cmd_coverage)
+    encodings = commands.add_parser("encodings", help="report: how texts are read, conflicts between rules, and where UTF-8 is likely")
+    encodings.add_argument("--top", type=int, default=15, help="places shown per list")
+    encodings.set_defaults(handler=_cmd_encodings)
     tidy = commands.add_parser("tidy", help="the tidy archive: rules, packages, libraries, publishers, confirm N, undo N, build --out DIR")
     tidy.add_argument("action", choices=("rules", "packages", "libraries", "publishers", "confirm", "undo", "build"))
     tidy.add_argument("number", nargs="?", type=int, help="the rule, as numbered by `tidy rules`")

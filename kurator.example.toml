@@ -26,6 +26,17 @@ path_patterns = ["/LETTERS/", "/PRIVATE/", "\\.KEY$"]
 [packages]
 credit_files = ["FILE_ID.DIZ", "DESC.SDI", "*.NFO", "README", "README.TXT", "README.1ST", "READ.ME", "INFO", "INFO.TXT"]
 
+# How texts are read (ADR-0022). The default is cp437, the DOS code page. A rule sets the encoding for every
+# content with a place that matches: the first matching rule wins, and `source` is optional. Kurator never
+# guesses; `kurator encodings` proposes rules, and in the review you can set one content by hand.
+# [encoding]
+# default = "cp437"
+#
+# [[encoding.rules]]
+# source = "laptop"
+# pattern = "WINDOWS/**"       # `**` matches anything, `*` and `?` stay inside one folder or archive
+# encoding = "cp1252"          # any Python codec name for text: cp850, latin-1, utf-8, ...
+
 # The identity of the commits in generated git repositories (ADR-0018). The address may be published.
 # [export]
 # author = "Your Name <you@example.org>"

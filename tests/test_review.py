@@ -1638,6 +1638,124 @@ class PackagePagesCase(unittest.TestCase):
         self.assertIn("No credit document with a marking", self.get("/packages"))
 
 
+class EncodingPagesCase(unittest.TestCase):
+    """ADR-0022: the card beside a text, the check before a change, and the change with its markings."""
+
+    request, get, hash_of, stored_annotations = ReviewCase.request, ReviewCase.get, ReviewCase.hash_of, ReviewCase.stored_annotations
+
+    def setUp(self):
+        ReviewCase.setUp(self)
+        extra = self.tmp / "extra"
+        extra.mkdir()
+        (extra / "NAME.PAS").write_bytes(b"PROGRAM NAME;\r\n{ (c) 1995 by Bj\x9brn }\r\n{ Bj\x9brn }\r\n{ Bj\x9brn }\r\nBEGIN\r\nEND.\r\n")
+        conn = connect(self.ws)
+        scan_source(conn, self.ws, "u", extra, log=QUIET)
+        classify(conn, self.ws, CONFIG, log=QUIET)
+        conn.close()
+        self.digest = self.hash_of("NAME.PAS")
+
+    def blob(self):
+        return self.get(f"/blob?h={self.digest}")
+
+    def row(self):
+        conn = connect(self.ws)
+        try:
+            return conn.execute("SELECT encoding, encoding_basis FROM blob WHERE hash=?", (self.digest,)).fetchone()[:]
+        finally:
+            conn.close()
+
+    def set_encoding(self, encoding="cp850", back="/"):
+        return self.request("POST", "/encoding-set", {"h": self.digest, "encoding": encoding, "back": back})
+
+    def test_the_card_names_the_encoding_and_why(self):
+        page = self.blob()
+        self.assertIn("Read as cp437", page)
+        self.assertIn("by the default", page)
+        self.assertIn('action="/encoding"', page)
+        self.assertNotIn("Use the rules", page)
+        self.assertLess(page.index("Read as cp437"), page.index('<pre class="file"'))
+
+    def test_rules_that_disagree_about_other_places_are_named_on_the_card(self):
+        extra = self.tmp / "second"
+        extra.mkdir()
+        (extra / "COPY.PAS").write_bytes(b"PROGRAM NAME;\r\n{ (c) 1995 by Bj\x9brn }\r\n{ Bj\x9brn }\r\n{ Bj\x9brn }\r\nBEGIN\r\nEND.\r\n")
+        conn = connect(self.ws)
+        scan_source(conn, self.ws, "v", extra, log=QUIET)
+        conn.close()
+        self.config.encoding_rules = [  # a new list: CONFIG itself stays as it is
+            {"pattern": "NAME.PAS", "encoding": "cp850", "source": "u"}, {"pattern": "COPY.PAS", "encoding": "cp1252"},
+        ]
+        conn = connect(self.ws)
+        classify(conn, self.ws, self.config, log=QUIET)
+        conn.close()
+        page = self.blob()
+        self.assertIn("Read as cp850", page)
+        self.assertIn("Rules give cp1252 for other places of this file", page)
+
+    def test_the_check_shows_both_readings_and_changes_nothing(self):
+        page = self.get(f"/encoding?h={self.digest}&encoding=cp850&back=/")
+        self.assertIn("Bj¢rn", page)
+        self.assertIn("Bjørn", page)
+        self.assertIn('action="/encoding-set"', page)
+        self.assertEqual(self.row(), ("cp437", "default"))
+
+    def test_a_bad_name_or_hash_is_refused_and_not_repeated(self):
+        for query in (f"h={self.digest}&encoding=%3Cscript%3E", f"h={self.digest}&encoding=rot13", "h=zz&encoding=cp850", f"h={self.digest}"):
+            response, data = self.request("GET", f"/encoding?{query}")
+            self.assertEqual(response.status, 400, query)
+            self.assertNotIn(b"<script>", data)
+
+    def test_choosing_changes_the_reading_the_page_and_the_origin_shown(self):
+        response, _ = self.set_encoding("cp850", back=f"/blob?h={self.digest}")
+        self.assertEqual(response.status, 303)
+        self.assertEqual(self.row(), ("cp850", "choice"))
+        page = self.blob()
+        self.assertIn("Read as cp850", page)
+        self.assertIn("by your choice", page)
+        self.assertIn("Bjørn", page)
+        self.assertIn("Use the rules", page)
+
+    def test_using_the_rules_again_removes_the_choice(self):
+        self.set_encoding("cp850")
+        response, _ = self.request("POST", "/encoding-reset", {"h": self.digest, "back": "/"})
+        self.assertEqual(response.status, 303)
+        self.assertEqual(self.row(), ("cp437", "default"))
+
+    def test_a_marking_follows_the_choice(self):
+        text = decode_text(blob_path(self.ws, self.digest).read_bytes())
+        start = text.index("Bj¢rn")
+        self.request("POST", "/annotate", {"h": self.digest, "start": start, "end": start + 5, "meaning": "author", "back": "/"})
+        self.assertIn("1 marking(s) would be found again", self.get(f"/encoding?h={self.digest}&encoding=cp850"))
+        self.set_encoding("cp850")
+        (note,) = self.stored_annotations(self.digest)
+        self.assertEqual((note["text"], note["encoding"]), ("Bjørn", "cp850"))
+
+    def test_a_marking_that_is_lost_is_shown_and_can_be_removed(self):
+        text = decode_text(blob_path(self.ws, self.digest).read_bytes())
+        start = text.index("Bj¢rn", text.index("Bj¢rn") + 1)  # the same words and context twice: not found exactly once
+        self.request("POST", "/annotate", {"h": self.digest, "start": start, "end": start + 5, "meaning": "author", "back": "/"})
+        page = self.get(f"/encoding?h={self.digest}&encoding=cp850")
+        self.assertIn("would be detached", page)
+        self.set_encoding("cp850")
+        page = self.blob()
+        self.assertIn("not found again", page)
+        self.assertIn("Bj¢rn", page)
+        conn = connect(self.ws)
+        detached_id = conn.execute("SELECT id FROM annotation_detached WHERE hash=?", (self.digest,)).fetchone()["id"]
+        conn.close()
+        response, _ = self.request("POST", "/unannotate-detached", {"h": self.digest, "id": detached_id, "back": "/"})
+        self.assertEqual(response.status, 303)
+        self.assertNotIn("not found again", self.blob())
+
+    def test_changing_the_encoding_needs_a_post_from_this_page(self):
+        response, _ = self.request("POST", "/encoding-set", {"h": self.digest, "encoding": "cp850"}, origin="http://evil.example")
+        self.assertEqual(response.status, 403)
+        self.assertEqual(self.row(), ("cp437", "default"))
+        response, _ = self.request("GET", f"/encoding-set?h={self.digest}&encoding=cp850")
+        self.assertNotEqual(response.status, 200)
+        self.assertEqual(self.row(), ("cp437", "default"))
+
+
 class PreviewFormats(unittest.TestCase):
     def pcx(self, bits=8, planes=1, width=2, height=2, palette=True):
         header = bytearray(128)

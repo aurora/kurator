@@ -12,8 +12,9 @@ from .classify import apply_annotation_authorship, rebuild_family_group, text_au
 from .dating import marked_year
 from .rules import (
     ANY_NUMBER, clear_exceptions, confirm_hits, create_rule, delete_rule, exception_count, find_conflicts,
-    get_rule, list_rules, normalise_pattern, pattern_from_text, reject_hits, scan_hits, text_of,
+    get_rule, list_rules, normalise_pattern, pattern_from_text, reject_hits, scan_hits,
 )
+from .textcodec import Texts
 from .webbase import BadRequest, hashes_of, parse_id
 
 SAMPLE_HITS = 15
@@ -23,11 +24,8 @@ SHOWN_HITS = 200
 class RulePages:
     """Needs `layout`, `workspace` and `config` from the server class."""
 
-    def _load_text(self, digest: str) -> str | None:
-        return text_of(self.workspace, digest)
-
     def _hits(self, conn, rules) -> dict:
-        return scan_hits(conn, rules, self._load_text)
+        return scan_hits(conn, rules, Texts(conn, self.workspace).load)
 
     def _value_of(self, meaning: str, text: str) -> str:
         if meaning == "year":
@@ -176,7 +174,7 @@ class RulePages:
         rule_id, hashes = parse_id(form), hashes_of(form)
         try:
             rule = get_rule(conn, rule_id)
-            confirm_hits(conn, rule_id, hashes, self._load_text)
+            confirm_hits(conn, rule_id, hashes, Texts(conn, self.workspace).load)
         except ValueError as error:
             raise BadRequest(str(error)) from error
         self._apply_annotations(conn, hashes, rule["meaning"])

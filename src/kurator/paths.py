@@ -1,6 +1,8 @@
 """Logical paths. A place inside an archive is written `container!/inner`, as `classify` builds it. A name may
 contain `!` itself (a file called `!FONTS.RAR`), so only `!/` separates an archive from what it holds."""
 
+import re
+
 SEPARATOR = "!/"
 
 
@@ -23,3 +25,22 @@ def containers_of(path: str) -> list[str]:
 
 def folder_of(inner: str) -> str:
     return inner.rsplit("/", 1)[0] if "/" in inner else ""
+
+
+def glob_regex(pattern: str) -> re.Pattern:
+    """`**` matches anything, `*` and `?` stay inside one folder or archive. Case does not matter."""
+    out, index = [], 0
+    while index < len(pattern):
+        if pattern.startswith("**", index):
+            out.append(".*")
+            index += 2
+        elif pattern[index] == "*":
+            out.append("(?:[^/!]|!(?!/))*")  # a name may hold "!", but not the "!/" that opens an archive
+            index += 1
+        elif pattern[index] == "?":
+            out.append("(?:[^/!]|!(?!/))")
+            index += 1
+        else:
+            out.append(re.escape(pattern[index]))
+            index += 1
+    return re.compile("".join(out), re.I)

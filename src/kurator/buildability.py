@@ -16,6 +16,7 @@ from .filetypes import extension_of
 from .pascal import directives
 from .paths import containers_of, folder_of, split_place
 from .scan import blob_path
+from .textcodec import decode, encoding_of
 
 UNIT_SOURCES = (".PAS",)
 UNIT_COMPILED = (".TPU", ".TPP", ".TPW")
@@ -104,9 +105,9 @@ def _unit_tier(index: _Index, name: str, standard: set[str], scope: tuple) -> st
     return _farther(index, (*sources, *compiled), scope[0])
 
 
-def _text_of(workspace: Path, digest: str) -> str:
+def _text_of(conn: sqlite3.Connection, workspace: Path, digest: str) -> str:
     path = blob_path(workspace, digest)
-    return path.read_bytes().decode("cp437") if path.is_file() else ""
+    return decode(path.read_bytes(), encoding_of(conn, digest)) if path.is_file() else ""
 
 
 def _headers(conn: sqlite3.Connection, workspace: Path) -> Counter:
@@ -153,7 +154,7 @@ def analyse(conn: sqlite3.Connection, config: Config, workspace: Path) -> Analys
                 result.missing[unit] += 1
                 gaps.add("missing units")
         if program["hash"] not in texts:
-            texts[program["hash"]] = directives(_text_of(workspace, program["hash"]))
+            texts[program["hash"]] = directives(_text_of(conn, workspace, program["hash"]))
         includes, objects = texts[program["hash"]]
         for kind, names, extension, counter in (
             ("includes", includes, ".PAS", result.includes), ("objects", objects, ".OBJ", result.objects),

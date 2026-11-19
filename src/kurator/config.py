@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .aisettings import AiSettings, build_ai_settings
 from .filetypes import FileTypes
+from .textcodec import DEFAULT_ENCODING, check_encoding
 
 
 DEFAULT_CREDIT_FILES = (
@@ -51,6 +52,8 @@ class Config:
     publishers: dict[str, list[str]] = field(default_factory=dict)  # canonical name -> spellings (ADR-0020)
     tidy_rules: list[dict] = field(default_factory=list)  # [[tidy.rules]]: pattern and category (ADR-0020)
     export_author: str | None = None  # "Name <address>" for generated git commits (ADR-0018)
+    encoding_default: str = DEFAULT_ENCODING  # [encoding] default (ADR-0022)
+    encoding_rules: list[dict] = field(default_factory=list)  # [[encoding.rules]]: pattern, encoding, optional source
 
     def sensitive_regexes(self) -> list[re.Pattern]:
         return [re.compile(p, re.I) for p in self.sensitive_patterns]
@@ -127,6 +130,24 @@ def _tidy_rules(value) -> list[dict]:
     return rules
 
 
+def _encoding_rules(value) -> list[dict]:
+    """Each rule is a table with a pattern over the logical path, an encoding and optionally a source."""
+    if not isinstance(value, list) or not all(isinstance(rule, dict) for rule in value):
+        raise ValueError("[[encoding.rules]] must be a list of tables with a pattern and an encoding")
+    rules = []
+    for rule in value:
+        pattern, source = rule.get("pattern"), rule.get("source")
+        if not isinstance(pattern, str) or not pattern.strip():
+            raise ValueError("[[encoding.rules]]: every rule needs a pattern")
+        if source is not None and (not isinstance(source, str) or not source.strip()):
+            raise ValueError("[[encoding.rules]]: source must be the name of a source")
+        found = {"pattern": pattern.strip(), "encoding": check_encoding(rule.get("encoding"))}
+        if source is not None:
+            found["source"] = source.strip()
+        rules.append(found)
+    return rules
+
+
 def _export_author(value) -> str | None:
     if value is None:
         return None
@@ -160,4 +181,6 @@ def load_config(path: Path | None) -> Config:
         publishers=_publishers(data.get("publishers", {})),
         tidy_rules=_tidy_rules(data.get("tidy", {}).get("rules", [])),
         export_author=_export_author(data.get("export", {}).get("author")),
+        encoding_default=check_encoding(data.get("encoding", {}).get("default", defaults.encoding_default)),
+        encoding_rules=_encoding_rules(data.get("encoding", {}).get("rules", [])),
     )

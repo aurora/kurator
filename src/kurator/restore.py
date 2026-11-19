@@ -20,6 +20,7 @@ from .config import Config
 from .pascal import directives
 from .paths import SEPARATOR
 from .scan import blob_path
+from .textcodec import decode, encoding_of
 
 MIN_HASH = 6
 MAX_PART = 100
@@ -119,7 +120,7 @@ def _rel(container: str | None, loc: _Loc) -> str:
 
 class _Planner:
     def __init__(self, conn: sqlite3.Connection, config: Config, workspace: Path, place: Place, choose: dict[str, str]):
-        self.workspace, self.place, self.config = workspace, place, config
+        self.conn, self.workspace, self.place, self.config = conn, workspace, place, config
         self.choose = {key.upper(): value.lower() for key, value in choose.items()}
         self.by_name: dict[str, list[_Loc]] = {}
         self.by_folder: dict[tuple, list[_Loc]] = {}
@@ -228,7 +229,7 @@ class _Planner:
 
     def _read(self, digest: str) -> str:
         path = blob_path(self.workspace, digest)
-        return path.read_bytes().decode("cp437") if path.is_file() else ""
+        return decode(path.read_bytes(), encoding_of(self.conn, digest)) if path.is_file() else ""
 
     def plan(self, companions: bool) -> Snapshot:
         place, snapshot = self.place, self.snapshot
