@@ -1,6 +1,6 @@
 # ADR-0007 — Local web UI on the Python standard library
 
-- Status: Accepted
+- Status: Accepted; the rule on packages amended by ADR-0024
 - Date: 2026-11-04
 - Deciders: Harald Lapp (owner)
 

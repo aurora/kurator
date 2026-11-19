@@ -187,7 +187,9 @@ with different eras, languages and encodings.
 
 ### Dependencies
 
-Python standard library only (see ADR-0007). Adding a package needs a new ADR.
+The core and the web server use the Python standard library. A third-party package is allowed only when
+`scripts/setup-distrobox.sh` installs it into the box, with a reason (ADR-0024). A package that reads
+untrusted content needs a section in the ADR of the feature that uses it.
 
 ## Non-negotiable invariants
 

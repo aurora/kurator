@@ -13,7 +13,7 @@ Template: Status · Context · Decision · Consequences · Alternatives · Relat
 | [0004](0004-human-decisions-separate-from-derived-data.md) | Human decisions separate from derived data | Accepted |
 | [0005](0005-version-lineages-from-content.md) | Version lineages from content, not from names or media labels | Accepted; ordering amended by ADR-0010 |
 | [0006](0006-generate-git-repositories-and-defer-layout.md) | Generate git repositories; defer monorepo or multirepo | Accepted (principle); layout deferred |
-| [0007](0007-local-web-ui-on-the-standard-library.md) | Local web UI on the Python standard library | Accepted |
+| [0007](0007-local-web-ui-on-the-standard-library.md) | Local web UI on the Python standard library | Accepted; rule on packages amended by ADR-0024 |
 | [0008](0008-generic-core-with-per-archive-configuration.md) | Generic core with per-archive configuration | Accepted |
 | [0009](0009-optional-ai-after-rules-and-never-for-sensitive-content.md) | Optional AI, after rules, never for sensitive content | Accepted (principle); not implemented |
 | [0010](0010-notice-years-as-marked-date-estimates.md) | Notice years as marked date estimates | Accepted |
@@ -29,6 +29,8 @@ Template: Status · Context · Decision · Consequences · Alternatives · Relat
 | [0020](0020-the-tidy-archive-is-a-generated-tree-from-confirmed-placements.md) | The tidy archive is a generated tree from confirmed placements | Accepted |
 | [0021](0021-names-and-publishers-chosen-in-the-review-live-in-the-catalog.md) | Names and publishers chosen in the review live in the catalog | Accepted |
 | [0022](0022-text-encoding-is-derived-per-content-from-owner-choice-and-rules.md) | Text encoding is derived per content, from the owner's choice and rules | Accepted |
+| [0023](0023-names-inside-archives-are-decoded-per-archive-from-raw-bytes.md) | Names inside archives are decoded per archive, from raw bytes the catalog keeps | Accepted (principle); tool handling left to a spike |
+| [0024](0024-third-party-packages-are-allowed-inside-the-distrobox.md) | Third-party packages are allowed, installed only by the setup script into the distrobox | Accepted |
 
 ## Numbering
 
