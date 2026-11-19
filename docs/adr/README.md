@@ -28,6 +28,7 @@ Template: Status · Context · Decision · Consequences · Alternatives · Relat
 | [0019](0019-restore-an-application-folder-with-the-original-bytes.md) | Restore an application folder with the original bytes | Accepted |
 | [0020](0020-the-tidy-archive-is-a-generated-tree-from-confirmed-placements.md) | The tidy archive is a generated tree from confirmed placements | Accepted |
 | [0021](0021-names-and-publishers-chosen-in-the-review-live-in-the-catalog.md) | Names and publishers chosen in the review live in the catalog | Accepted |
+| [0022](0022-text-encoding-is-derived-per-content-from-owner-choice-and-rules.md) | Text encoding is derived per content, from the owner's choice and rules | Accepted |
 
 ## Numbering
 
