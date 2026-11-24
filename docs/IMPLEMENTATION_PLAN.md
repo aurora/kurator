@@ -193,7 +193,7 @@ Optional and only for what rules cannot settle (ADR-0009).
 
 - [ ] Test with an archive from another era or platform: other encodings, formats and languages.
 - [x] Make the text encoding configurable (ADR-0022). CP437 stays the default.
-- [ ] Names inside archives (ADR-0023, accepted in principle): a spike on how each unpack tool delivers names, then raw name bytes in the catalog, `[names]` rules, `kurator names`.
+- [ ] Names inside archives (ADR-0023, accepted in principle; spike done, ADR-0025 accepted): raw name bytes from an `lsar` listing under two encodings, stored in the catalog, `[names]` rules, `kurator names`.
 - [ ] Language support as modules: C, assembler and BASIC are only partly handled.
 - [ ] More containers: disk images (ADF, DSK, IMG), InstallShield `.Z`, and PKLITE or LZEXE packed programs.
 - [ ] Installation beyond Distrobox, and a clear message when a tool is missing.
