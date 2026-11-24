@@ -32,6 +32,7 @@ Template: Status · Context · Decision · Consequences · Alternatives · Relat
 | [0023](0023-names-inside-archives-are-decoded-per-archive-from-raw-bytes.md) | Names inside archives are decoded per archive, from raw bytes the catalog keeps | Accepted (principle); tool handling left to a spike |
 | [0024](0024-third-party-packages-are-allowed-inside-the-distrobox.md) | Third-party packages are allowed, installed only by the setup script into the distrobox | Accepted |
 | [0025](0025-raw-name-bytes-come-from-a-listing-under-two-encodings.md) | Raw name bytes come from a listing under two encodings | Accepted |
+| [0026](0026-chardet-proposes-encodings-for-texts-and-never-decides.md) | chardet proposes encodings for texts and never decides | Accepted |
 
 ## Numbering
 

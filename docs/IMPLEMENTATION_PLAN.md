@@ -194,6 +194,7 @@ Optional and only for what rules cannot settle (ADR-0009).
 - [ ] Test with an archive from another era or platform: other encodings, formats and languages.
 - [x] Make the text encoding configurable (ADR-0022). CP437 stays the default.
 - [x] Names inside archives (ADR-0023, ADR-0025): raw name bytes from an `lsar` listing under two encodings, kept in the catalog, `[names]` rules and the owner's choice per archive, `kurator names`, review card, sensitive patterns matched under both readings. Existing catalogs: `kurator names --backfill`, then `kurator classify`. Open: loose-file raw names need a rescan, lineages and packages follow a choice only after `classify`, case and separators.
+- [ ] Encoding proposals from chardet in `kurator encodings` (ADR-0026, accepted): the thresholds need the test with a foreign archive.
 - [ ] Language support as modules: C, assembler and BASIC are only partly handled.
 - [ ] More containers: disk images (ADF, DSK, IMG), InstallShield `.Z`, and PKLITE or LZEXE packed programs.
 - [ ] Installation beyond Distrobox, and a clear message when a tool is missing.
