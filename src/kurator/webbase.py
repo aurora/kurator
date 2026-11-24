@@ -12,6 +12,13 @@ class BadRequest(Exception):
     pass
 
 
+def valid_hash(values: dict, key: str = "h") -> str:
+    digest = values.get(key, "")
+    if not HASH.fullmatch(digest):
+        raise BadRequest("Invalid hash.")
+    return digest
+
+
 def parse_id(values: dict, key: str = "id") -> int:
     try:
         return int(values.get(key, ""))

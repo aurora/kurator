@@ -1916,5 +1916,37 @@ class NamePagesCase(unittest.TestCase):
         self.assertEqual(self.names(), ["W.ZIP!/<b>÷.TXT", "W.ZIP!/B÷RSE.JPG"])
 
 
+class Composition(unittest.TestCase):
+    """The review server is put together from mixins that share one namespace."""
+
+    def test_every_route_names_a_method_of_the_app(self):
+        from kurator.review import ACTIONS, PAGES, App
+
+        for table in (PAGES, ACTIONS):
+            for path, name in table.items():
+                self.assertTrue(path.startswith("/"), path)
+                self.assertTrue(callable(getattr(App, name, None)), f"{path} -> {name}")
+        self.assertFalse(set(PAGES) & set(ACTIONS), "an address is either a page or an action")
+
+    def test_no_two_mixins_define_the_same_name(self):
+        from kurator.review import App
+
+        seen = {}
+        for base in App.__mro__[1:-1]:
+            for name in vars(base):
+                if name.startswith("__"):
+                    continue
+                self.assertNotIn(name, seen, f"{name} is defined in {seen.get(name)} and in {base.__name__}")
+                seen[name] = base.__name__
+
+    def test_the_pages_never_import_the_server_that_assembles_them(self):
+        import importlib
+
+        for name in ("lineage", "blob", "browse", "decisions", "parts", "queries"):
+            source = Path(importlib.import_module(f"kurator.review_{name}").__file__).read_text(encoding="utf-8")
+            self.assertNotIn("from .review import", source, name)
+            self.assertNotIn("from .review_server import", source, name)
+
+
 if __name__ == "__main__":
     unittest.main()

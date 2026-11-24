@@ -176,7 +176,14 @@ one is reported clearly. `tests/test_tools.py` checks that the two agree.
 | `src/kurator/publishers.py` | The publisher list from configuration and catalog, and candidates from the owner's markings (ADR-0021) |
 | `src/kurator/gaps.py` | Contents the catalog could not name, grouped by extension |
 | `src/kurator/preview.py` | Render legacy formats safely |
-| `src/kurator/review.py` | Local web UI |
+| `src/kurator/review.py` | Local web UI, put together: the routes (address to method), the `App` class made of the page mixins, `create_server` |
+| `src/kurator/review_server.py` | The HTTP side of the UI: 127.0.0.1 only, host and origin checks, security headers, static files, images (ADR-0007) |
+| `src/kurator/review_queries.py` | What the review pages read from the catalog: lineages with their state, members of one. No HTML |
+| `src/kurator/review_parts.py` | HTML fragments that several review pages share: chips, dates, the list beside the preview pane, decision forms |
+| `src/kurator/review_lineage.py` | Review pages for lineages: the queue and the page of one lineage; a mixin |
+| `src/kurator/review_blob.py` | Review pages for one content: file page, preview pane, text with markings, comparison of two; a mixin |
+| `src/kurator/review_browse.py` | Review pages that list files: search over all places, damaged files; a mixin |
+| `src/kurator/review_decisions.py` | Review pages and actions for decisions: the evidence question, decide, date, split, merge; a mixin |
 | `src/kurator/timeline.py` | Year filter and year bar for the UI lists |
 | `src/kurator/report.py` | Markdown report |
 | `src/kurator/db.py` | Schema and connections |
@@ -196,7 +203,9 @@ one is reported clearly. `tests/test_tools.py` checks that the two agree.
 ### Modular source
 
 - One module, one responsibility. If a description needs "and", split the module.
-- Keep dependencies one-way: `archive` < `scan` < `salvage`, and `classify` < `report`, `review`.
+- Keep dependencies one-way: `archive` < `scan` < `salvage`, and `classify` < `report`, `review`. Inside the review UI:
+  `review_queries` and `review_parts` < the page mixins (`review_lineage`, `review_blob`, ...) < `review`; the pages never
+  import `review` or `review_server`. A new page is a method of a mixin plus one line in `PAGES` or `ACTIONS` in `review.py`.
 - Do not put domain logic in the UI. Put it in a domain module, and let the UI call it.
 - New languages and formats go in their own modules, like `pascal.py`.
 - Prefer small functions. Match the surrounding code: naming, idiom and comment density.

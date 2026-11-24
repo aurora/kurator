@@ -26,7 +26,7 @@ Reference run, a 544 MB DOS-era archive: 13,035 files, 25,822 locations includin
 - [x] Add CI that runs the tests where the unpack tools are available: `.github/workflows/tests.yml`, `scripts/install-tools.sh`, `scripts/run-tests.sh`. The workflow has not run on GitHub yet; the same steps passed in a clean Fedora 44 container.
 - [x] Translate code comments to English.
 - [x] Translate CLI output and the report to English. `bericht.md` is now `report.md`.
-- [ ] Split `review.py`: server and security, pages, and queries. It mixes these today.
+- [x] Split `review.py` (951 lines) into the server (`review_server`), queries (`review_queries`), shared fragments (`review_parts`), page mixins (`review_lineage`, `review_blob`, `review_browse`, `review_decisions`) and the assembly with its route tables (`review`). Checked by comparing 74 addresses of the old and the new code byte for byte on a copy of the real catalog, and by clicking through a decision in a real browser.
 - [x] The report takes its standard units from `[build] standard_units`, like restore and apps.
 
 ## M2 Review UI: open items
