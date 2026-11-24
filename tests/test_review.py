@@ -1942,7 +1942,7 @@ class Composition(unittest.TestCase):
     def test_the_pages_never_import_the_server_that_assembles_them(self):
         import importlib
 
-        for name in ("lineage", "blob", "browse", "decisions", "parts", "queries"):
+        for name in ("lineage", "blob", "browse", "decisions", "parts", "queries", "tidy", "tidy_packages", "tidy_libraries", "tidy_publishers"):
             source = Path(importlib.import_module(f"kurator.review_{name}").__file__).read_text(encoding="utf-8")
             self.assertNotIn("from .review import", source, name)
             self.assertNotIn("from .review_server import", source, name)

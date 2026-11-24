@@ -160,7 +160,10 @@ one is reported clearly. `tests/test_tools.py` checks that the two agree.
 | `src/kurator/paths.py` | Logical paths: only `!/` opens an archive, so names with `!` stay what they are |
 | `src/kurator/tidy.py` | Path rules for the tidy archive, their hits, placements the owner confirms (ADR-0020) |
 | `src/kurator/tidywrite.py` | Writes the tidy tree with the original bytes and a manifest (ADR-0020) |
-| `src/kurator/review_tidy.py` | Review pages for the tidy rules: list, hits per rule, confirm, remove, take back; a mixin |
+| `src/kurator/review_tidy.py` | Review pages for the tidy rules: list, hits per rule, confirm, remove, take back; a mixin. Holds the helpers the other tidy mixins share |
+| `src/kurator/review_tidy_packages.py` | Review pages for proposals by package: list, one package, confirm, name and publisher; a mixin |
+| `src/kurator/review_tidy_libraries.py` | Review pages for libraries: list, one library, confirm, name; a mixin |
+| `src/kurator/review_tidy_publishers.py` | Review pages for the publishers: list with spellings, add, remove; a mixin |
 | `src/kurator/tidypackages.py` | Proposals by package for the tidy archive: what a package holds, its publisher, confirming (ADR-0020) |
 | `src/kurator/tidylibraries.py` | Libraries for the tidy archive: own units that several programs use, in numbered version folders (ADR-0020) |
 | `src/kurator/textcodec.py` | The one place that turns bytes into text: encodings, rules, the owner's choice, the default (ADR-0022) |

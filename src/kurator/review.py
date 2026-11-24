@@ -26,6 +26,9 @@ from .review_queries import unit_usage
 from .review_rules import RulePages
 from .review_server import HOST, make_handler
 from .review_tidy import TidyPages
+from .review_tidy_libraries import TidyLibraryPages
+from .review_tidy_packages import TidyPackagePages
+from .review_tidy_publishers import TidyPublisherPages
 from .scan import blob_path
 from .webbase import valid_hash
 
@@ -63,7 +66,10 @@ ACTIONS = {
 }
 
 
-class App(LineagePages, BlobPages, BrowsePages, DecisionPages, RulePages, AiPages, PackagePages, TidyPages, EncodingPages, NamePages):
+class App(
+    LineagePages, BlobPages, BrowsePages, DecisionPages, RulePages, AiPages, PackagePages,
+    TidyPages, TidyPackagePages, TidyLibraryPages, TidyPublisherPages, EncodingPages, NamePages,
+):
     def __init__(self, workspace: Path, config: Config):
         self.workspace = workspace
         self.config = config
