@@ -52,7 +52,7 @@ Reference run, a 544 MB DOS-era archive: 13,035 files, 25,822 locations includin
   unknown contents are mostly data formats, not source languages.
 - [x] Extension tables move to `filetypes.py` and `kurator.toml` can extend them with `[kinds]` and
   `[languages]` (ADR-0014). Classification of the real catalog is unchanged by default (compared on a copy).
-- [x] Text encoding per content (ADR-0022): `textcodec.py`, `[encoding]` rules, owner's choice, `kurator encodings`, re-anchoring and detaching of markings, strict git export, owner data export. Names inside archives: ADR-0023 (accepted in principle).
+- [x] Text encoding per content (ADR-0022): `textcodec.py`, `[encoding]` rules, owner's choice, `kurator encodings`, re-anchoring and detaching of markings, strict git export, owner data export. Names inside archives: ADR-0023, ADR-0025.
 - [ ] List decisions that differ from the proposal and have no evidence.
 - [ ] Export and import rules and their exceptions. They hold archive text, so treat them like notes.
 - [ ] Search every content once per rules page. Fine for thousands of files; add a text index if it gets slow.
@@ -193,7 +193,7 @@ Optional and only for what rules cannot settle (ADR-0009).
 
 - [ ] Test with an archive from another era or platform: other encodings, formats and languages.
 - [x] Make the text encoding configurable (ADR-0022). CP437 stays the default.
-- [ ] Names inside archives (ADR-0023, accepted in principle; spike done, ADR-0025 accepted): raw name bytes from an `lsar` listing under two encodings, stored in the catalog, `[names]` rules, `kurator names`.
+- [x] Names inside archives (ADR-0023, ADR-0025): raw name bytes from an `lsar` listing under two encodings, kept in the catalog, `[names]` rules and the owner's choice per archive, `kurator names`, review card, sensitive patterns matched under both readings. Existing catalogs: `kurator names --backfill`, then `kurator classify`. Open: loose-file raw names need a rescan, lineages and packages follow a choice only after `classify`, case and separators.
 - [ ] Language support as modules: C, assembler and BASIC are only partly handled.
 - [ ] More containers: disk images (ADF, DSK, IMG), InstallShield `.Z`, and PKLITE or LZEXE packed programs.
 - [ ] Installation beyond Distrobox, and a clear message when a tool is missing.

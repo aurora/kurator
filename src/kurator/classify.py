@@ -15,6 +15,7 @@ from .db import DERIVED_TABLES
 from .decisions import apply_decisions
 from .filetypes import KINDS, extension_of as _ext
 from .pascal import looks_like_pascal, parse_pascal
+from .namecodec import AUTO, NameResolver, build_name_rules, decode_name
 from .scan import blob_path
 from .textcodec import DEFAULT_ENCODING, apply_encodings, build_rules, decode, encoding_of
 
@@ -51,30 +52,44 @@ def _date_ok(mtime: str | None) -> bool:
     return FIRST_PLAUSIBLE_YEAR <= int(mtime[:4]) <= datetime.now().year
 
 
-def build_locations(conn: sqlite3.Connection) -> int:
-    """Creates all locations of each content, for example VOL2/CODE.RAR!/LIB/UTILS.PAS."""
+def build_locations(conn: sqlite3.Connection, name_rules=(), name_default: str = AUTO) -> int:
+    """Creates all locations of each content, for example VOL2/CODE.RAR!/LIB/UTILS.PAS.
+
+    The names inside an archive are read with the encoding that applies to the archive (ADR-0023). The path under
+    the default reading is kept next to it, so that sensitive patterns see both."""
+    resolver = NameResolver(conn, name_rules, name_default)
     members = defaultdict(list)
     damages = {(r["container"], r["path"]): r["damage"] for r in conn.execute("SELECT * FROM damaged_member")}
-    for row in conn.execute("SELECT container, path, hash, mtime FROM archive_member"):
+    for row in conn.execute("SELECT container, path, raw, hash, mtime FROM archive_member"):
         damage = damages.get((row["container"], row["path"]))
-        members[row["container"]].append((row["path"], row["hash"], row["mtime"], damage))
+        members[row["container"]].append((row["path"], row["raw"], row["hash"], row["mtime"], damage))
 
     rows = []
 
-    def visit(digest, source, logical, mtime, depth, chain, damage):
+    def visit(digest, source, logical, default, mtime, depth, chain, damage, used, raw_path):
         name = logical.rsplit("/", 1)[-1]
-        rows.append((digest, source, logical, name, mtime, int(_date_ok(mtime)), depth, damage))
+        rows.append((
+            digest, source, logical, name, mtime, int(_date_ok(mtime)), depth, damage,
+            default if default != logical else None, used if used != AUTO else None, raw_path,
+        ))
         if digest in chain:
             return
-        for path, child, child_time, child_damage in members.get(digest, ()):
-            visit(child, source, f"{logical}!/{path}", child_time, depth + 1, chain | {digest}, child_damage)
+        encoding, _ = resolver.for_archive(digest, source, logical)
+        for path, raw, child, child_time, child_damage in members.get(digest, ()):
+            shown = decode_name(raw, encoding) if raw is not None and encoding != AUTO else path
+            below = None
+            if raw_path is not None or raw is not None:
+                below = (raw_path if raw_path is not None else logical.encode("utf-8")) + b"!/" + (raw if raw is not None else path.encode("utf-8"))
+            visit(child, source, f"{logical}!/{shown}", f"{default}!/{path}", child_time, depth + 1, chain | {digest}, child_damage, encoding, below)
 
     occurrences = conn.execute(
-        "SELECT s.name AS source, o.path, o.hash, o.mtime FROM occurrence o JOIN source s ON s.id=o.source_id"
+        "SELECT s.name AS source, o.path, o.raw, o.hash, o.mtime FROM occurrence o JOIN source s ON s.id=o.source_id"
     ).fetchall()
     for row in occurrences:
-        visit(row["hash"], row["source"], row["path"], row["mtime"], 0, frozenset(), None)
-    conn.executemany("INSERT INTO location VALUES (?,?,?,?,?,?,?,?)", rows)
+        encoding = resolver.for_loose(row["source"], row["path"]) if row["raw"] is not None else AUTO
+        shown = decode_name(row["raw"], encoding) if row["raw"] is not None and encoding != AUTO else row["path"]
+        visit(row["hash"], row["source"], shown, row["path"], row["mtime"], 0, frozenset(), None, encoding, row["raw"])
+    conn.executemany("INSERT INTO location VALUES (?,?,?,?,?,?,?,?,?,?,?)", rows)
     return len(rows)
 
 
@@ -421,7 +436,7 @@ def _spread_family_authorship(conn: sqlite3.Connection) -> int:
 def classify(conn: sqlite3.Connection, workspace: Path, config: Config, log=print) -> None:
     for table in DERIVED_TABLES:
         conn.execute(f"DELETE FROM {table}")
-    log(f"  {build_locations(conn)} places built")
+    log(f"  {build_locations(conn, build_name_rules(config.names_rules), config.names_default)} places built")
     log(f"  {apply_encodings(conn, build_rules(config.encoding_rules), config.encoding_default)} contents read in a non-default encoding")
     conn.commit()
     _run_file(workspace, conn, log)

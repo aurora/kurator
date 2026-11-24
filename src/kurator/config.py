@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .aisettings import AiSettings, build_ai_settings
 from .filetypes import FileTypes
+from .namecodec import AUTO, check_names_encoding
 from .textcodec import DEFAULT_ENCODING, check_encoding
 
 
@@ -54,6 +55,14 @@ class Config:
     export_author: str | None = None  # "Name <address>" for generated git commits (ADR-0018)
     encoding_default: str = DEFAULT_ENCODING  # [encoding] default (ADR-0022)
     encoding_rules: list[dict] = field(default_factory=list)  # [[encoding.rules]]: pattern, encoding, optional source
+    names_default: str = AUTO  # [names] default: how names inside archives are read (ADR-0023)
+    names_rules: list[dict] = field(default_factory=list)  # [[names.rules]]: pattern, encoding, optional source
+
+    def is_sensitive(self, *paths: str | None) -> bool:
+        """True if any of the paths matches a sensitive pattern. Pass the path in use and the path under the
+        default decoding of names, so a change of encoding cannot take a content out of a sensitive area."""
+        regexes = self.sensitive_regexes()
+        return any(regex.search(path) for path in paths if path for regex in regexes)
 
     def sensitive_regexes(self) -> list[re.Pattern]:
         return [re.compile(p, re.I) for p in self.sensitive_patterns]
@@ -130,18 +139,18 @@ def _tidy_rules(value) -> list[dict]:
     return rules
 
 
-def _encoding_rules(value) -> list[dict]:
+def _encoding_rules(value, section: str = "encoding", check=check_encoding) -> list[dict]:
     """Each rule is a table with a pattern over the logical path, an encoding and optionally a source."""
     if not isinstance(value, list) or not all(isinstance(rule, dict) for rule in value):
-        raise ValueError("[[encoding.rules]] must be a list of tables with a pattern and an encoding")
+        raise ValueError(f"[[{section}.rules]] must be a list of tables with a pattern and an encoding")
     rules = []
     for rule in value:
         pattern, source = rule.get("pattern"), rule.get("source")
         if not isinstance(pattern, str) or not pattern.strip():
-            raise ValueError("[[encoding.rules]]: every rule needs a pattern")
+            raise ValueError(f"[[{section}.rules]]: every rule needs a pattern")
         if source is not None and (not isinstance(source, str) or not source.strip()):
-            raise ValueError("[[encoding.rules]]: source must be the name of a source")
-        found = {"pattern": pattern.strip(), "encoding": check_encoding(rule.get("encoding"))}
+            raise ValueError(f"[[{section}.rules]]: source must be the name of a source")
+        found = {"pattern": pattern.strip(), "encoding": check(rule.get("encoding"))}
         if source is not None:
             found["source"] = source.strip()
         rules.append(found)
@@ -183,4 +192,6 @@ def load_config(path: Path | None) -> Config:
         export_author=_export_author(data.get("export", {}).get("author")),
         encoding_default=check_encoding(data.get("encoding", {}).get("default", defaults.encoding_default)),
         encoding_rules=_encoding_rules(data.get("encoding", {}).get("rules", [])),
+        names_default=check_names_encoding(data.get("names", {}).get("default", defaults.names_default)),
+        names_rules=_encoding_rules(data.get("names", {}).get("rules", []), "names", check_names_encoding),
     )

@@ -22,7 +22,8 @@ from .archive import (
     DEFAULT_CHAIN, EXTENSIONS, TOOLCHAINS, carve, member_key, run_tool, unrar_keep_broken, zip_directory,
 )
 from .config import Config
-from .scan import _ingest_file, _iso, _walk_files, blob_path, unpack_all
+from .rawnames import NameIndex, decode_auto, has_high_bytes
+from .scan import _ingest_file, _iso, _walk_named, blob_path, unpack_all
 
 _FAILED_LINES = (
     re.compile(r"^\s*(.+?)\s+\(\d+ B\)\.\.\. Failed!", re.M),  # unar
@@ -41,6 +42,7 @@ class Recovered:
     intact: bool
     expected_size: int | None = None
     clean_stop: bool = False        # ends exactly at the damage, with no garbage appended
+    raw: bytes | None = None        # the name as the archive stored it, when it matters (ADR-0025)
 
 
 _key = member_key
@@ -92,7 +94,10 @@ def salvage_zip(path: Path, out: Path, max_bytes: int) -> list[Recovered]:
             continue
         flags, method, _, _, crc, packed, size, name_len, extra_len = struct.unpack_from("<HHHHIIIHH", data, pos + 6)
         raw_name = data[pos + 30:pos + 30 + name_len]
-        name = raw_name.decode("cp437")
+        # The UTF-8 flag (bit 11) says the name is Unicode. Other names are bytes, read by default as UTF-8 or cp437.
+        unicode_name = bool(flags & 0x800)
+        name = raw_name.decode("utf-8", "replace") if unicode_name else decode_auto(raw_name)
+        raw = None if unicode_name or not has_high_bytes(raw_name) else raw_name
         start = pos + 30 + name_len + extra_len
         if not name or name.endswith("/") or flags & 1 or method not in (0, 8):
             continue
@@ -104,15 +109,15 @@ def salvage_zip(path: Path, out: Path, max_bytes: int) -> list[Recovered]:
         # After damage the sizes are doubtful, so continue searching right behind the header.
         resume_at = start + packed if intact else pos + 30
         if not content and size:
-            results.append(Recovered(name, out / "empty", False, size))
+            results.append(Recovered(name, out / "empty", False, size, raw=raw))
             continue
         target = out / f"{len(results):06d}.bin"
         target.write_bytes(content)
-        results.append(Recovered(name, target, intact, size if has_sizes else None, clean_stop=True))
+        results.append(Recovered(name, target, intact, size if has_sizes else None, clean_stop=True, raw=raw))
     return results
 
 
-def _attempt(fmt: str, path: Path, job: Path, index: int, listing, config: Config):
+def _attempt(fmt: str, path: Path, job: Path, index: int, listing, config: Config, names: NameIndex | None = None):
     """Runs all tools and yields their results, with the Python reader last."""
     chain = list(TOOLCHAINS.get(fmt, DEFAULT_CHAIN))
     if fmt == "rar":
@@ -128,14 +133,14 @@ def _attempt(fmt: str, path: Path, job: Path, index: int, listing, config: Confi
             continue
         failed = _failed_names(text)
         found = []
-        for file, rel in _walk_files(out):
+        for file, rel, raw in _walk_named(out, names):
             key = _key(rel)
             expected = listing.get(key, (None, None))[1]
             size = file.stat().st_size
             # After a failed run, only tools that report checksums per file count. Length alone
             # proves nothing: decoders also fill a file with wrong data up to the expected size.
             verified = code == 0 or (tool in _REPORTS_PER_FILE and expected is not None and size == expected)
-            found.append(Recovered(rel, file, key not in failed and verified, expected))
+            found.append(Recovered(rel, file, key not in failed and verified, expected, raw=raw))
         yield tool, found
     if fmt == "zip":
         out = job / f"out{index}-python"
@@ -189,13 +194,14 @@ def salvage_archive(conn: sqlite3.Connection, workspace: Path, config: Config, d
         listing = _listing(inputs, job)
 
         candidates: dict[str, list[tuple[str, Recovered]]] = {}
-        for tool, found in _attempt(fmt, inputs, job, 0, listing, config):
+        names = NameIndex.for_archive(inputs, job)
+        for tool, found in _attempt(fmt, inputs, job, 0, listing, config, names):
             for item in found:
                 candidates.setdefault(_key(item.path), []).append((tool, item))
 
         existing = {
             _key(r["path"]): r
-            for r in conn.execute("SELECT path, hash, mtime FROM archive_member WHERE container=?", (digest,))
+            for r in conn.execute("SELECT path, hash, mtime, raw FROM archive_member WHERE container=?", (digest,))
         }
         conn.execute("DELETE FROM damaged_member WHERE container=?", (digest,))
         damaged = 0
@@ -217,8 +223,8 @@ def salvage_archive(conn: sqlite3.Connection, workspace: Path, config: Config, d
                 new_hash = _ingest_file(conn, workspace, item.file, display.rsplit("/", 1)[-1], row["depth"] + 1)
                 mtime = old["mtime"] if old else _iso(item.file.stat().st_mtime, as_utc=True)
                 conn.execute(
-                    "INSERT OR REPLACE INTO archive_member(container, path, hash, mtime) VALUES (?,?,?,?)",
-                    (digest, display, new_hash, mtime),
+                    "INSERT OR REPLACE INTO archive_member(container, path, hash, mtime, raw) VALUES (?,?,?,?,?)",
+                    (digest, display, new_hash, mtime, old["raw"] if old else item.raw),
                 )
                 tools.add(tool)
             else:

@@ -108,6 +108,10 @@ distrobox enter kurator -- python3 -I tests/test_encoding.py
 ```
 
 ```bash
+distrobox enter kurator -- python3 -I tests/test_names.py
+```
+
+```bash
 bin/kurator review
 ```
 
@@ -149,6 +153,10 @@ Add every new external tool to `scripts/setup-distrobox.sh`. It is the only list
 | `src/kurator/textcodec.py` | The one place that turns bytes into text: encodings, rules, the owner's choice, the default (ADR-0022) |
 | `src/kurator/reencode.py` | The owner changes how a content is read, and what follows: markings, analysis, lineages (ADR-0022) |
 | `src/kurator/encodings.py` | Report: how texts are read, conflicts between rules, where UTF-8 is likely |
+| `src/kurator/rawnames.py` | Raw bytes of names inside archives, from a listing under two encodings (ADR-0025) |
+| `src/kurator/namecodec.py` | The one place that turns raw name bytes into a path: the owner's choice per archive, rules, default (ADR-0023) |
+| `src/kurator/names.py` | Names report, raw bytes for older catalogs, the owner's choice for an archive |
+| `src/kurator/review_names.py` | Review pages for the encoding of the names inside an archive: card, check, change; a mixin |
 | `src/kurator/review_encoding.py` | Review pages for the encoding of a content: card, check, change, lost markings; a mixin |
 | `src/kurator/tidynames.py` | Names the owner chose in the review: package, library, publisher of a package (ADR-0021) |
 | `src/kurator/publishers.py` | The publisher list from configuration and catalog, and candidates from the owner's markings (ADR-0021) |

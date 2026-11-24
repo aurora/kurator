@@ -139,16 +139,15 @@ def find_packages(conn: sqlite3.Connection, config: Config) -> list[Package]:
     reserved = library_members(conn, config)  # versions of units that several programs use: they go to a library
     blobs = {r["hash"]: r for r in conn.execute("SELECT hash, kind, authorship FROM blob")}
     spots = defaultdict(list)
-    for r in conn.execute("SELECT hash, source, logical_path FROM location ORDER BY logical_path, source"):
+    for r in conn.execute("SELECT hash, source, logical_path, default_path FROM location ORDER BY logical_path, source"):
         spots[r["hash"]].append(r)
-    patterns = config.sensitive_regexes()
     packages: dict[tuple, Package] = {}
     members = defaultdict(list)
     for digest, places in spots.items():
         blob = blobs.get(digest)
         if blob is None or blob["kind"] == "damaged" or digest in placed or digest in reserved:
             continue
-        if any(p.search(s["logical_path"]) for s in places for p in patterns):
+        if any(config.is_sensitive(s["logical_path"], s["default_path"]) for s in places):
             continue
         first = places[0]
         label, name, rel = _place(first["logical_path"])

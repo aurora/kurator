@@ -18,6 +18,10 @@ from .ownerdata import export_decisions, import_decisions
 from .buildability import analyse, format_report
 from .coverage import analyse as analyse_coverage, format_report as format_coverage
 from .encodings import analyse as analyse_encodings, format_report as format_encodings
+from .names import (
+    analyse as analyse_names, backfill_raw, choose_names, clear_names_choice, format_report as format_names,
+    preview_names, stale_patterns,
+)
 from .tidy import compile_rules, confirm_hits, exception_count, find_hits, undo_rule
 from .publishers import candidates, publisher_sources
 from .tidylibraries import find_libraries
@@ -287,6 +291,48 @@ def _cmd_encodings(args, conn, config) -> int:
     return 0
 
 
+def _archive_by_hash(conn, text: str) -> str:
+    found = [r["hash"] for r in conn.execute("SELECT hash FROM archive WHERE hash LIKE ?", (text.lower() + "%",))]
+    if len(found) != 1:
+        raise ValueError(f"Name one archive by the start of its hash ({len(found)} match {text!r}). `kurator names` lists archives.")
+    return found[0]
+
+
+def _cmd_names(args, conn, config) -> int:
+    """Names inside archives (ADR-0023): the report, raw bytes for older catalogs, and the owner's choice."""
+    try:
+        return _names(args, conn, config)
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return 1
+
+
+def _names(args, conn, config) -> int:
+    if args.backfill:
+        backfill_raw(conn, args.workspace)
+        conn.commit()
+    if args.action in ("choose", "reset"):
+        if args.hash is None or (args.action == "choose" and args.encoding is None):
+            raise ValueError("Usage: kurator names choose HASH ENCODING | kurator names reset HASH")
+        digest = _archive_by_hash(conn, args.hash)
+        if args.action == "choose":
+            for before, after in preview_names(conn, config, digest, args.encoding, 8):
+                print(f"  {before}  ->  {after}")
+            places = choose_names(conn, config, digest, args.encoding)
+        else:
+            places = clear_names_choice(conn, config, digest)
+        conn.commit()
+        print(f"{places} places built again. Run `kurator classify` to carry the new names to lineages and packages.")
+        stale = stale_patterns(conn, config)
+        if stale:
+            print("Rules that match no place now:")
+            for pattern in stale:
+                print(f"  {pattern}")
+        return 0
+    print(format_names(analyse_names(conn, config), args.top))
+    return 0
+
+
 def _tidy_rule(args, rules):
     if args.number is None or not 1 <= args.number <= len(rules):
         raise ValueError(f"Name the rule by its number, 1 to {len(rules)} ({len(rules)} rules in kurator.toml).")
@@ -437,6 +483,13 @@ def main(argv: list[str] | None = None) -> int:
     encodings = commands.add_parser("encodings", help="report: how texts are read, conflicts between rules, and where UTF-8 is likely")
     encodings.add_argument("--top", type=int, default=15, help="places shown per list")
     encodings.set_defaults(handler=_cmd_encodings)
+    names = commands.add_parser("names", help="report: how names inside archives are read; choose an encoding for one archive")
+    names.add_argument("action", nargs="?", choices=("report", "choose", "reset"), default="report")
+    names.add_argument("hash", nargs="?", help="the start of the archive's hash (choose, reset)")
+    names.add_argument("encoding", nargs="?", help="a codec name such as cp437 or cp1252, or auto (choose)")
+    names.add_argument("--backfill", action="store_true", help="find the raw bytes of names in archives unpacked before they were kept")
+    names.add_argument("--top", type=int, default=20, help="archives shown")
+    names.set_defaults(handler=_cmd_names)
     tidy = commands.add_parser("tidy", help="the tidy archive: rules, packages, libraries, publishers, confirm N, undo N, build --out DIR")
     tidy.add_argument("action", choices=("rules", "packages", "libraries", "publishers", "confirm", "undo", "build"))
     tidy.add_argument("number", nargs="?", type=int, help="the rule, as numbered by `tidy rules`")

@@ -20,6 +20,7 @@ from .publishers import add_publisher
 from .restore import safe_rel
 from .scan import blob_path
 from .rules import normalise_pattern
+from .namecodec import check_names_encoding
 from .textcodec import DEFAULT_ENCODING, check_encoding
 from .tidynames import KINDS as NAME_KINDS, valid_name
 
@@ -30,7 +31,7 @@ MAX_TEXT = 2000
 MAX_BASIS = 200
 
 KINDS = (
-    "authorship", "version_dates", "lineage_pins", "encoding_choices", "annotations", "placements", "tidy_names", "tidy_publishers",
+    "authorship", "version_dates", "lineage_pins", "encoding_choices", "names_choices", "annotations", "placements", "tidy_names", "tidy_publishers",
     "tidy_exceptions", "package_exceptions", "note_rules", "rule_exceptions",
 )
 
@@ -51,6 +52,7 @@ def export_all(conn: sqlite3.Connection) -> dict[str, list[dict]]:
         "version_dates": rows("SELECT * FROM version_date ORDER BY hash"),
         "lineage_pins": rows("SELECT * FROM lineage_pin ORDER BY hash"),
         "encoding_choices": rows("SELECT * FROM encoding_choice ORDER BY hash"),
+        "names_choices": rows("SELECT * FROM names_choice ORDER BY hash"),
         "annotations": export_annotations(conn),
         "placements": rows("SELECT * FROM placement ORDER BY hash"),
         "tidy_names": rows("SELECT * FROM tidy_name ORDER BY kind, key"),
@@ -112,6 +114,17 @@ def _encoding_choice(conn, row) -> bool:
         return False
     conn.execute("INSERT OR REPLACE INTO encoding_choice(hash, encoding, chosen_at) VALUES (?,?,?)", (row["hash"], encoding, row["chosen_at"]))
     conn.execute("UPDATE blob SET encoding=?, encoding_basis='choice' WHERE hash=?", (encoding, row["hash"]))
+    return True
+
+
+def _names_choice(conn, row) -> bool:
+    if not (_hash(row.get("hash")) and _text(row.get("chosen_at"), 40)):
+        return False
+    try:
+        encoding = check_names_encoding(row.get("encoding"))
+    except ValueError:
+        return False
+    conn.execute("INSERT OR REPLACE INTO names_choice(hash, encoding, chosen_at) VALUES (?,?,?)", (row["hash"], encoding, row["chosen_at"]))
     return True
 
 
@@ -192,6 +205,7 @@ def _rule_exception(conn, row) -> bool:
 # The rules come before their exceptions.
 _IMPORTERS: tuple[tuple[str, Callable], ...] = (
     ("authorship", _authorship), ("version_dates", _version_date), ("lineage_pins", _pin), ("encoding_choices", _encoding_choice),
+    ("names_choices", _names_choice),
     ("placements", _placement),
     ("tidy_names", _name), ("tidy_publishers", _publisher), ("tidy_exceptions", _tidy_exception),
     ("package_exceptions", _package_exception), ("note_rules", _rule), ("rule_exceptions", _rule_exception),

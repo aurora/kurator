@@ -14,6 +14,7 @@ from pathlib import Path
 
 from .archive import extract, sniff_format
 from .config import Config
+from .rawnames import NameIndex, decode_auto, raw_of
 
 
 def blob_path(workspace: Path, digest: str) -> Path:
@@ -67,14 +68,17 @@ def _ingest_file(conn: sqlite3.Connection, workspace: Path, path: Path, name: st
     return digest
 
 
-def _walk_files(root: Path):
-    """Regular files inside root only; symbolic links are never followed."""
+def _walk_named(root: Path, index: NameIndex | None = None):
+    """Regular files inside root only; symbolic links are never followed. Yields the file, its path under the
+    default reading of names, and the raw bytes of the name when they matter (ADR-0023, ADR-0025)."""
     for base, dirs, files in os.walk(root, followlinks=False):
         dirs[:] = sorted(d for d in dirs if not os.path.islink(os.path.join(base, d)))
         for name in sorted(files):
             path = Path(base) / name
             if path.is_file() and not path.is_symlink():
-                yield path, _clean_name(str(path.relative_to(root)))
+                relative = str(path.relative_to(root))
+                raw = raw_of(index, os.fsencode(relative))
+                yield path, (decode_auto(raw) if raw is not None else _clean_name(relative)), raw
 
 
 def scan_source(conn: sqlite3.Connection, workspace: Path, name: str, root: Path, log=print) -> int:
@@ -84,11 +88,11 @@ def scan_source(conn: sqlite3.Connection, workspace: Path, name: str, root: Path
     source_id = conn.execute("SELECT id FROM source WHERE name=?", (name,)).fetchone()["id"]
     conn.execute("DELETE FROM occurrence WHERE source_id=?", (source_id,))
     count = 0
-    for path, rel in _walk_files(root):
+    for path, rel, raw in _walk_named(root):
         digest = _ingest_file(conn, workspace, path, path.name, 0)
         conn.execute(
-            "INSERT INTO occurrence(source_id, path, hash, mtime) VALUES (?,?,?,?)",
-            (source_id, rel, digest, _iso(path.stat().st_mtime, as_utc=False)),
+            "INSERT INTO occurrence(source_id, path, hash, mtime, raw) VALUES (?,?,?,?,?)",
+            (source_id, rel, digest, _iso(path.stat().st_mtime, as_utc=False), raw),
         )
         count += 1
         if count % 1000 == 0:
@@ -132,11 +136,11 @@ def _process(conn: sqlite3.Connection, workspace: Path, config: Config, row: sql
         )
         members = 0
         if result.out_dir is not None:
-            for path, rel in _walk_files(result.out_dir):
+            for path, rel, raw in _walk_named(result.out_dir, result.names):
                 member = _ingest_file(conn, workspace, path, path.name, row["depth"] + 1)
                 conn.execute(
-                    "INSERT OR REPLACE INTO archive_member(container, path, hash, mtime) VALUES (?,?,?,?)",
-                    (digest, rel, member, _iso(path.stat().st_mtime, as_utc=True)),
+                    "INSERT OR REPLACE INTO archive_member(container, path, hash, mtime, raw) VALUES (?,?,?,?,?)",
+                    (digest, rel, member, _iso(path.stat().st_mtime, as_utc=True), raw),
                 )
                 members += 1
         conn.execute("UPDATE archive SET member_count=? WHERE hash=?", (members, digest))

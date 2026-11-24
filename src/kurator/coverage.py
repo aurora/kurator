@@ -53,13 +53,14 @@ def analyse(conn: sqlite3.Connection, config: Config) -> Coverage:
     result = Coverage()
     blobs = {r["hash"]: r for r in conn.execute("SELECT hash, kind, authorship FROM blob")}
     paths, names = defaultdict(list), defaultdict(set)
-    for row in conn.execute("SELECT hash, logical_path, name FROM location ORDER BY logical_path"):
+    sensitive_paths = defaultdict(list)  # the path in use and the path under the default decoding of names
+    for row in conn.execute("SELECT hash, logical_path, default_path, name FROM location ORDER BY logical_path"):
         paths[row["hash"]].append(row["logical_path"])
+        sensitive_paths[row["hash"]] += [row["logical_path"], row["default_path"]]
         names[row["hash"]].add(row["name"].upper())
         result.places += 1
     documents = {h for h, found in names.items() if any(is_credit_name(n, config.credit_files) for n in found)}
     reach = credit_reach(conn, config)
-    patterns = config.sensitive_regexes()
     by_place, by_name = defaultdict(Counter), defaultdict(lambda: defaultdict(set))
     for digest, blob in blobs.items():
         if blob["kind"] == "damaged":
@@ -67,7 +68,7 @@ def analyse(conn: sqlite3.Connection, config: Config) -> Coverage:
             continue
         result.contents += 1
         result.repeated += len(paths.get(digest, ())) > 1
-        result.sensitive += any(p.search(path) for path in paths.get(digest, ()) for p in patterns)
+        result.sensitive += config.is_sensitive(*sensitive_paths.get(digest, ()))
         group = DOCUMENTS if digest in documents else group_of(blob["kind"])
         status = status_of(blob["authorship"])
         result.grid[(group, status)] += 1

@@ -37,6 +37,7 @@ class Place:
     name: str
     mtime: str | None
     date: float | None  # a trusted date as a timestamp, if there is one
+    raw: str = ""  # the path as stored, in hex, when a name in it is stored as bytes (ADR-0023)
 
 
 @dataclass
@@ -82,7 +83,7 @@ def find_places(conn: sqlite3.Connection, term: str) -> list[Place]:
     term = term.strip()
     prefix = term.lower() if len(term) >= MIN_HASH and re.fullmatch(r"[0-9a-fA-F]+", term) else "-"
     rows = conn.execute(
-        """SELECT l.hash, l.source, l.logical_path, l.name, l.mtime, l.date_ok FROM location l
+        """SELECT l.hash, l.source, l.logical_path, l.name, l.mtime, l.date_ok, l.name_raw FROM location l
            JOIN pascal_module p ON p.hash=l.hash
            WHERE (p.decl_kind IN ('program','library') OR (p.decl_kind IS NULL AND p.uses<>'[]'))
              AND (UPPER(l.name)=? OR p.decl_name=? OR l.hash LIKE ?)
@@ -99,7 +100,7 @@ def find_places(conn: sqlite3.Connection, term: str) -> list[Place]:
             date = _timestamp(row["mtime"])
         elif row["hash"] in family and family[row["hash"]]["date_ok"] and family[row["hash"]]["best_date"]:
             date = _timestamp(family[row["hash"]]["best_date"])
-        places.append(Place(row["hash"], row["source"], row["logical_path"], row["name"], row["mtime"], date))
+        places.append(Place(row["hash"], row["source"], row["logical_path"], row["name"], row["mtime"], date, (row["name_raw"] or b"").hex()))
     return places
 
 
@@ -320,7 +321,10 @@ def manifest_text(snapshot: Snapshot) -> str:
     place = snapshot.place
     date = datetime.fromtimestamp(place.date, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if place.date else "unknown"
     status = "complete" if snapshot.complete else f"INCOMPLETE ({len(snapshot.gaps)} gaps)"
-    lines = [f"Kurator restore of {place.name}", f"Found at: {place.path}", f"Date of the program: {date}", f"Status: {status}", ""]
+    lines = [f"Kurator restore of {place.name}", f"Found at: {place.path}"]
+    if place.raw:
+        lines.append(f"Found at, as stored (hex): {place.raw}")
+    lines += [f"Date of the program: {date}", f"Status: {status}", ""]
     if snapshot.gaps:
         lines += ["Gaps:"] + [f"  - {gap}" for gap in snapshot.gaps] + [""]
     lines += [f"Files ({len(snapshot.entries)}):"]

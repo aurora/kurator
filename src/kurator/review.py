@@ -27,6 +27,7 @@ from .preview import (
 from .aisuggest import suggestion_for
 from .review_ai import AiPages
 from .review_encoding import EncodingPages
+from .review_names import NamePages
 from .review_packages import PackagePages
 from .review_tidy import TidyPages
 from .review_rules import RulePages
@@ -189,7 +190,7 @@ def _decide_form(digest: str, value: str, back: str, scope="family", big=False, 
     )
 
 
-class App(RulePages, AiPages, PackagePages, TidyPages, EncodingPages):
+class App(RulePages, AiPages, PackagePages, TidyPages, EncodingPages, NamePages):
     def __init__(self, workspace: Path, config: Config):
         self.workspace = workspace
         self.config = config
@@ -464,14 +465,14 @@ class App(RulePages, AiPages, PackagePages, TidyPages, EncodingPages):
         if blob is None:
             raise BadRequest("Unknown content.")
         locations = conn.execute(
-            "SELECT source, logical_path, mtime, damage FROM location WHERE hash=? ORDER BY logical_path", (digest,)
+            "SELECT source, logical_path, default_path, mtime, damage FROM location WHERE hash=? ORDER BY logical_path", (digest,)
         ).fetchall()
         names = [l["logical_path"].rsplit("/", 1)[-1] for l in locations] or [digest[:12]]
         name = names[0]
         data = self.read_blob(digest)
         damage = next((l["damage"] for l in locations if l["damage"]), None)
         warn = f'<div class="flash">Damaged file ({e(damage)}): the content is incomplete or partly wrong.</div>' if damage else ""
-        sensitive = any(self.is_sensitive(l["logical_path"]) for l in locations)
+        sensitive = any(self.is_sensitive(l["logical_path"]) or self.is_sensitive(l["default_path"] or "") for l in locations)
         flag = ' <span class="chip conflict">sensitive</span>' if sensitive else ""
         paths = "".join(
             f'<li>{date_text(l["mtime"])} {e(l["source"])}:{e(l["logical_path"])}</li>' for l in locations[:200]
@@ -488,7 +489,7 @@ class App(RulePages, AiPages, PackagePages, TidyPages, EncodingPages):
         )
         details = (
             f'<div class="card"><details{" open" if len(locations) <= open_paths_up_to else ""}><summary>{len(locations)} locations</summary>'
-            f'<ul class="paths">{paths}{more}</ul></details></div>{mark_html}<h2>Content</h2>{self._preview(conn, digest, names, data, blob["kind"])}'
+            f'<ul class="paths">{paths}{more}</ul></details></div>{mark_html}{self.names_card(conn, digest, quote(f"/blob?h={digest}", safe="/?="))}<h2>Content</h2>{self._preview(conn, digest, names, data, blob["kind"])}'
         )
         return name, heading, details
 
@@ -815,12 +816,12 @@ def make_handler(app: App, port_holder: list[int]):
     pages = {
         "/": app.page_queue, "/family": app.page_family, "/blob": app.page_blob, "/preview": app.page_preview, "/diff": app.page_diff,
         "/browse": app.page_browse, "/damaged": app.page_damaged,
-        "/decide-check": app.page_decide_check, "/encoding": app.page_encoding, "/ai": app.page_ai, "/packages": app.page_packages, "/tidy": app.page_tidy, "/tidy-publishers": app.page_tidy_publishers, "/tidy-libraries": app.page_tidy_libraries, "/tidy-library": app.page_tidy_library, "/tidy-packages": app.page_tidy_packages, "/tidy-package": app.page_tidy_package, "/tidy-rule": app.page_tidy_rule, "/package": app.page_package, "/rules": app.page_rules, "/rule": app.page_rule, "/rule-new": app.page_rule_new,
+        "/decide-check": app.page_decide_check, "/encoding": app.page_encoding, "/names": app.page_names, "/ai": app.page_ai, "/packages": app.page_packages, "/tidy": app.page_tidy, "/tidy-publishers": app.page_tidy_publishers, "/tidy-libraries": app.page_tidy_libraries, "/tidy-library": app.page_tidy_library, "/tidy-packages": app.page_tidy_packages, "/tidy-package": app.page_tidy_package, "/tidy-rule": app.page_tidy_rule, "/package": app.page_package, "/rules": app.page_rules, "/rule": app.page_rule, "/rule-new": app.page_rule_new,
     }
     actions = {
         "/tidy-pkg-rename": app.action_tidy_pkg_rename, "/tidy-pkg-name-reset": app.action_tidy_pkg_name_reset, "/tidy-pkg-publisher": app.action_tidy_pkg_publisher, "/tidy-pkg-publisher-reset": app.action_tidy_pkg_publisher_reset, "/tidy-lib-rename": app.action_tidy_lib_rename, "/tidy-lib-name-reset": app.action_tidy_lib_name_reset, "/tidy-pub-add": app.action_tidy_pub_add, "/tidy-pub-remove": app.action_tidy_pub_remove, "/tidy-lib-confirm": app.action_tidy_lib_confirm, "/tidy-lib-reject": app.action_tidy_lib_reject, "/tidy-lib-restore": app.action_tidy_lib_restore, "/tidy-lib-undo": app.action_tidy_lib_undo, "/tidy-pkg-confirm": app.action_tidy_pkg_confirm, "/tidy-pkg-reject": app.action_tidy_pkg_reject, "/tidy-pkg-restore": app.action_tidy_pkg_restore, "/tidy-pkg-undo": app.action_tidy_pkg_undo, "/tidy-confirm": app.action_tidy_confirm, "/tidy-reject": app.action_tidy_reject, "/tidy-restore": app.action_tidy_restore, "/tidy-undo": app.action_tidy_undo, "/package-confirm": app.action_package_confirm, "/package-reject": app.action_package_reject, "/package-restore": app.action_package_restore, "/ai-ask": app.action_ai_ask, "/ai-accept": app.action_ai_accept, "/ai-dismiss": app.action_ai_dismiss, "/decide": app.action_decide, "/date": app.action_date, "/split": app.action_split, "/merge": app.action_merge,
         "/annotate": app.action_annotate, "/unannotate": app.action_unannotate,
-        "/encoding-set": app.action_encoding_set, "/encoding-reset": app.action_encoding_reset, "/unannotate-detached": app.action_unannotate_detached,
+        "/names-set": app.action_names_set, "/names-reset": app.action_names_reset, "/encoding-set": app.action_encoding_set, "/encoding-reset": app.action_encoding_reset, "/unannotate-detached": app.action_unannotate_detached,
         "/rule-create": app.action_rule_create, "/rule-confirm": app.action_rule_confirm, "/rule-reject": app.action_rule_reject,
         "/rule-restore": app.action_rule_restore, "/rule-delete": app.action_rule_delete,
     }

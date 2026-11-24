@@ -138,6 +138,7 @@ CREATE TABLE IF NOT EXISTS occurrence (
     path TEXT NOT NULL,
     hash TEXT NOT NULL REFERENCES blob(hash),
     mtime TEXT,
+    raw BLOB,                       -- the name as the disk stored it, when it is not plain UTF-8 or ASCII (ADR-0023)
     PRIMARY KEY (source_id, path)
 );
 CREATE TABLE IF NOT EXISTS archive (
@@ -153,7 +154,14 @@ CREATE TABLE IF NOT EXISTS archive_member (
     path TEXT NOT NULL,
     hash TEXT NOT NULL REFERENCES blob(hash),
     mtime TEXT,
+    raw BLOB,                       -- the name as the archive stored it; NULL when the format gave Unicode (ADR-0025)
     PRIMARY KEY (container, path)
+);
+-- The owner's choice of encoding for the names inside one archive (ADR-0023). Human input, keyed by content hash.
+CREATE TABLE IF NOT EXISTS names_choice (
+    hash TEXT PRIMARY KEY,
+    encoding TEXT NOT NULL,         -- a codec name, or auto
+    chosen_at TEXT NOT NULL
 );
 -- Derived: "kurator classify" can recreate this at any time.
 CREATE TABLE IF NOT EXISTS location (
@@ -164,7 +172,10 @@ CREATE TABLE IF NOT EXISTS location (
     mtime TEXT,
     date_ok INTEGER NOT NULL,
     depth INTEGER NOT NULL,
-    damage TEXT
+    damage TEXT,
+    default_path TEXT,              -- the path under the default decoding of names; NULL when it is logical_path (ADR-0023)
+    names_encoding TEXT,            -- how the names inside the innermost archive were read, NULL for auto
+    name_raw BLOB                   -- the whole path as stored, levels joined by !/, when a name in it is stored as bytes
 );
 -- Files that cannot be extracted intact from their archive.
 CREATE TABLE IF NOT EXISTS damaged_member (
@@ -228,7 +239,7 @@ def connect(workspace: Path) -> sqlite3.Connection:
     conn.execute("PRAGMA foreign_keys=ON")
     # location is derived, so a schema change may simply recreate it.
     columns = [row["name"] for row in conn.execute("PRAGMA table_info(location)")]
-    if columns and "damage" not in columns:
+    if columns and "name_raw" not in columns:
         conn.execute("DROP TABLE location")
     # The same goes for the lineages. Until the next classify, the review lists are empty.
     columns = [row["name"] for row in conn.execute("PRAGMA table_info(family_member)")]
@@ -240,6 +251,8 @@ def connect(workspace: Path) -> sqlite3.Connection:
         ("blob", "proposal", "TEXT"),
         ("blob", "encoding", "TEXT"),
         ("blob", "encoding_basis", "TEXT"),
+        ("occurrence", "raw", "BLOB"),
+        ("archive_member", "raw", "BLOB"),
         ("annotation", "encoding", "TEXT NOT NULL DEFAULT 'cp437'"),
     ):
         if column not in [row["name"] for row in conn.execute(f"PRAGMA table_info({table})")]:

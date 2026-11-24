@@ -31,6 +31,7 @@ class Item:
     first: str
     mtime: str | None
     note: str = ""
+    first_raw: str = ""  # the first place as stored, in hex, when a name in it is stored as bytes (ADR-0023)
 
 
 @dataclass
@@ -53,10 +54,9 @@ def plan_tree(conn: sqlite3.Connection, config: Config, include_private: bool = 
     """What would be written. Nothing is written."""
     plan = Plan()
     places = {}
-    for row in conn.execute("SELECT hash, logical_path, mtime, date_ok FROM location ORDER BY logical_path"):
+    for row in conn.execute("SELECT hash, logical_path, default_path, name_raw, mtime, date_ok FROM location ORDER BY logical_path"):
         places.setdefault(row["hash"], []).append(row)
     placements = {r["hash"]: r for r in conn.execute("SELECT hash, folder, rel FROM placement")}
-    patterns = config.sensitive_regexes()
     items = []
     for blob in conn.execute("SELECT hash, kind FROM blob ORDER BY hash"):
         digest, spots = blob["hash"], places.get(blob["hash"], [])
@@ -65,7 +65,7 @@ def plan_tree(conn: sqlite3.Connection, config: Config, include_private: bool = 
             continue
         first = spots[0]
         mtime = first["mtime"] if first["date_ok"] else None
-        if any(p.search(s["logical_path"]) for s in spots for p in patterns):
+        if any(config.is_sensitive(s["logical_path"], s["default_path"]) for s in spots):
             if not include_private:
                 plan.left_out["sensitive path"] += 1
                 continue
@@ -78,7 +78,7 @@ def plan_tree(conn: sqlite3.Connection, config: Config, include_private: bool = 
         else:
             plan.left_out["not placed"] += 1
             continue
-        items.append(Item(digest, target, folder, how, len(spots), first["logical_path"], mtime))
+        items.append(Item(digest, target, folder, how, len(spots), first["logical_path"], mtime, first_raw=(first["name_raw"] or b"").hex()))
     _separate(plan, items)
     plan.items = sorted(items, key=lambda i: (i.target.lower(), i.hash))
     return plan
@@ -125,10 +125,10 @@ def write_tree(plan: Plan, workspace: Path, target: Path) -> None:
         if item.mtime:
             stamp = datetime.fromisoformat(item.mtime).replace(tzinfo=timezone.utc).timestamp()
             os.utime(destination, (stamp, stamp))
-    lines = ["\t".join(["hash", "path", "category", "places", "first place", "note"])]
+    lines = ["\t".join(["hash", "path", "category", "places", "first place", "note", "first place bytes (hex)"])]
     for item in good:
         note = "; ".join(n for n in (item.note, "private" if item.how == "private" else "") if n)
-        lines.append("\t".join([item.hash, item.target, item.folder, str(item.places), re.sub(r"\s", " ", item.first), note]))
+        lines.append("\t".join([item.hash, item.target, item.folder, str(item.places), re.sub(r"\s", " ", item.first), note, item.first_raw]))
     (target / MANIFEST).write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 

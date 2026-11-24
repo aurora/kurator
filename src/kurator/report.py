@@ -266,9 +266,9 @@ def _section_sensitive(conn: sqlite3.Connection, config: Config) -> list[str]:
     if not regexes:
         return []
     counts = {regex.pattern: set() for regex in regexes}
-    for row in conn.execute("SELECT hash, logical_path FROM location"):
+    for row in conn.execute("SELECT hash, logical_path, default_path FROM location"):
         for regex in regexes:
-            if regex.search(row["logical_path"]):
+            if regex.search(row["logical_path"]) or (row["default_path"] and regex.search(row["default_path"])):
                 counts[regex.pattern].add(row["hash"])
     return [
         "## Sensitive areas",

@@ -79,7 +79,8 @@ bin/kurator review
 | `restore NAME` | Writes one application as found, with the original bytes and a manifest. |
 | `tidy rules\|packages\|libraries\|publishers\|confirm N\|undo N\|build` | The tidy archive: proposals to confirm, then a generated tree with `build --out DIR`. |
 | `encodings` | Report: how texts are read, where rules disagree, and where UTF-8 is likely, with rules to copy. See `[encoding]` in `kurator.example.toml`. |
-| `decisions export FILE` | Backs up everything you decided, named or confirmed: decisions, markings, rules, placements, names, publishers, encoding choices and exceptions. Most are keyed by content hash. |
+| `names` | Report: which archives hold names with bytes above 127, and how they are read. `names choose HASH ENCODING` and `names reset HASH` set the reading of one archive, `names --backfill` finds the raw bytes of names in archives unpacked before they were kept. See `[names]` in `kurator.example.toml`. |
+| `decisions export FILE` | Backs up everything you decided, named or confirmed: decisions, markings, rules, placements, names, publishers, encoding choices, name choices and exceptions. Most are keyed by content hash. |
 | `decisions import FILE` | Restores them, also into a rebuilt catalog. Every entry is checked, one that is not valid is skipped and counted, and importing again changes nothing. |
 
 Lists show a preview next to them on wide screens. Click a row or use `j` and `k` to move.

@@ -70,10 +70,9 @@ def find_libraries(conn: sqlite3.Connection, config: Config) -> list[Library]:
     ).fetchall()
     blobs = {r["hash"]: r["authorship"] for r in conn.execute("SELECT hash, authorship FROM blob")}
     paths = defaultdict(list)
-    for r in conn.execute("SELECT hash, logical_path FROM location"):
-        paths[r["hash"]].append(r["logical_path"])
-    patterns = config.sensitive_regexes()
-    sensitive = {h for h, ps in paths.items() if any(p.search(x) for x in ps for p in patterns)}
+    for r in conn.execute("SELECT hash, logical_path, default_path FROM location"):
+        paths[r["hash"]] += [r["logical_path"], r["default_path"]]
+    sensitive = {h for h, ps in paths.items() if config.is_sensitive(*ps)}
     family = {r["hash"]: r for r in conn.execute(
         "SELECT hash, family_id, seq, best_date, date_ok FROM family_member"
     )}

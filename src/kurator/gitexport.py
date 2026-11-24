@@ -97,8 +97,8 @@ def _authorship_line(value: str, decided: bool) -> str:
 def _reason_to_skip(conn, config: Config, member: sqlite3.Row, workspace: Path) -> str | None:
     if member["kind"] == "damaged":
         return "damaged"
-    paths = [r["logical_path"] for r in conn.execute("SELECT logical_path FROM location WHERE hash=?", (member["hash"],))]
-    if any(pattern.search(path) for path in paths for pattern in config.sensitive_regexes()):
+    places = conn.execute("SELECT logical_path, default_path FROM location WHERE hash=?", (member["hash"],)).fetchall()
+    if any(config.is_sensitive(r["logical_path"], r["default_path"]) for r in places):
         return "sensitive path"
     if member["authorship"] == "third_party":
         return "third-party code"

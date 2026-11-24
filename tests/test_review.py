@@ -2,10 +2,12 @@ import hashlib
 import http.client
 import json
 import os
+import struct
 import sys
 import tempfile
 import threading
 import unittest
+import zlib
 from dataclasses import replace
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -1838,6 +1840,80 @@ class PreviewFormats(unittest.TestCase):
     def test_ansi_huge_cursor_jump_is_bounded(self):
         out = render_ansi(b"\x1b[99999999;99999999Hx" + b"\x1b[99999999By")
         self.assertLess(len(out), 200_000)
+
+
+def raw_zip(names: list[bytes]) -> bytes:
+    """A ZIP written byte by byte, so that its names are exactly the given bytes (no UTF-8 flag)."""
+    data = b"hello\n"
+    local, central = b"", b""
+    for name in names:
+        crc = zlib.crc32(data)
+        central += struct.pack(
+            "<IHHHHHHIIIHHHHHII", 0x02014B50, 20, 20, 0, 0, 0, 0x21, crc, len(data), len(data), len(name), 0, 0, 0, 0, 0, len(local)
+        ) + name
+        local += struct.pack("<IHHHHHIIIHH", 0x04034B50, 20, 0, 0, 0, 0x21, crc, len(data), len(data), len(name), 0) + name + data
+    return local + central + struct.pack("<IHHHHIIH", 0x06054B50, 0, 0, len(names), len(names), len(central), len(local), 0)
+
+
+class NamePagesCase(unittest.TestCase):
+    """ADR-0023: the card on an archive, the check before a change, and the change."""
+
+    request, get, hash_of = ReviewCase.request, ReviewCase.get, ReviewCase.hash_of
+
+    def setUp(self):
+        ReviewCase.setUp(self)
+        extra = self.tmp / "extra"
+        extra.mkdir()
+        (extra / "W.ZIP").write_bytes(raw_zip([b"B\xf6RSE.JPG", b"<b>\xf6.TXT"]))
+        conn = connect(self.ws)
+        scan_source(conn, self.ws, "u", extra, log=QUIET)
+        process_all(conn, self.ws, CONFIG, log=QUIET)
+        classify(conn, self.ws, CONFIG, log=QUIET)
+        conn.close()
+        self.digest = self.hash_of("W.ZIP")
+
+    def names(self):
+        conn = connect(self.ws)
+        try:
+            return sorted(r["logical_path"] for r in conn.execute("SELECT logical_path FROM location WHERE logical_path LIKE 'W.ZIP!/%'"))
+        finally:
+            conn.close()
+
+    def test_the_card_is_on_an_archive_with_names_stored_as_bytes_and_on_nothing_else(self):
+        page = self.get(f"/blob?h={self.digest}")
+        self.assertIn("Names read as auto", page)
+        self.assertIn("by the default", page)
+        self.assertIn("2 name(s) stored as bytes", page)
+        self.assertNotIn("Names read as", self.get(f"/blob?h={self.hash_of('A/LIB.PAS')}"))
+
+    def test_the_check_shows_both_readings_and_escapes_them(self):
+        page = self.get(f"/names?h={self.digest}&encoding=cp1252")
+        self.assertIn("Read names as cp1252?", page)
+        self.assertIn("BöRSE.JPG", page)
+        self.assertIn("B÷RSE.JPG", page)
+        self.assertIn("&lt;b&gt;ö.TXT", page)
+        self.assertNotIn("<b>ö", page)
+
+    def test_a_wrong_encoding_is_refused(self):
+        response, _ = self.request("GET", f"/names?h={self.digest}&encoding=nonsense")
+        self.assertEqual(response.status, 400)
+
+    def test_setting_changes_the_names_and_resetting_takes_it_back(self):
+        self.assertEqual(self.names(), ["W.ZIP!/<b>÷.TXT", "W.ZIP!/B÷RSE.JPG"])
+        response, _ = self.request("POST", "/names-set", {"h": self.digest, "encoding": "cp1252", "back": "/"})
+        self.assertEqual(response.status, 303)
+        self.assertEqual(self.names(), ["W.ZIP!/<b>ö.TXT", "W.ZIP!/BöRSE.JPG"])
+        page = self.get(f"/blob?h={self.digest}")
+        self.assertIn("Names read as cp1252", page)
+        self.assertIn("by your choice", page)
+        response, _ = self.request("POST", "/names-reset", {"h": self.digest, "back": "/"})
+        self.assertEqual(response.status, 303)
+        self.assertEqual(self.names(), ["W.ZIP!/<b>÷.TXT", "W.ZIP!/B÷RSE.JPG"])
+
+    def test_a_foreign_origin_cannot_change_names(self):
+        response, _ = self.request("POST", "/names-set", {"h": self.digest, "encoding": "cp1252", "back": "/"}, origin="http://evil.example")
+        self.assertEqual(response.status, 403)
+        self.assertEqual(self.names(), ["W.ZIP!/<b>÷.TXT", "W.ZIP!/B÷RSE.JPG"])
 
 
 if __name__ == "__main__":

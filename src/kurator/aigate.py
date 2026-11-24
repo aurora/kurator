@@ -84,9 +84,8 @@ def _open_questions(conn: sqlite3.Connection) -> list[str]:
 
 
 def _is_sensitive(conn: sqlite3.Connection, config: Config, digest: str) -> bool:
-    patterns = config.sensitive_regexes()
-    paths = (row["logical_path"] for row in conn.execute("SELECT logical_path FROM location WHERE hash=?", (digest,)))
-    return any(pattern.search(path) for path in paths for pattern in patterns)
+    rows = conn.execute("SELECT logical_path, default_path FROM location WHERE hash=?", (digest,))
+    return any(config.is_sensitive(row["logical_path"], row["default_path"]) for row in rows)
 
 
 def gate_content(

@@ -13,8 +13,10 @@ import subprocess
 import tempfile
 import time
 import zipfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
+
+from .rawnames import NameIndex
 
 SFX_SEARCH_LIMIT = 8_000_000
 LHA_RE = re.compile(rb"..-lh[0-7ds]-", re.S)
@@ -82,10 +84,11 @@ class ExtractResult:
     tool: str | None
     message: str
     out_dir: Path | None
+    names: NameIndex | None = None  # raw bytes of the names, from a listing of the archive (ADR-0025)
 
 
 def _unar(path: Path, out: Path) -> list[str]:
-    return ["unar", "-q", "-o", str(out), "-D", "-r", "-e", "IBM437", "-p", "", str(path)]
+    return ["unar", "-q", "-o", str(out), "-D", "-r", "-e", "ISO-8859-1", "-p", "", str(path)]
 
 
 def _unrar(path: Path, out: Path) -> list[str]:
@@ -219,7 +222,16 @@ def carve(path: Path, offset: int, target: Path) -> None:
 
 
 def extract(path: Path, fmt: str, offset: int, job: Path, timeout: int, max_bytes: int) -> ExtractResult:
-    """Unpacks into job/out. Self-extracting files are first cut down to their archive part."""
+    """Unpacks into job/out and records the raw bytes of the names (ADR-0025)."""
+    result, used = _extract(path, fmt, offset, job, timeout, max_bytes)
+    if result.out_dir is not None and used is not None:
+        result = replace(result, names=NameIndex.for_archive(used, job))
+    return result
+
+
+def _extract(path: Path, fmt: str, offset: int, job: Path, timeout: int, max_bytes: int) -> tuple[ExtractResult, Path | None]:
+    """Unpacks into job/out. Self-extracting files are first cut down to their archive part.
+    Returns the result and the file that was unpacked."""
     ext = EXTENSIONS.get(fmt, fmt)
     candidates = []
     plain = job / f"input.{ext}"
@@ -235,6 +247,7 @@ def extract(path: Path, fmt: str, offset: int, job: Path, timeout: int, max_byte
 
     out = job / "out"
     best: ExtractResult | None = None
+    best_candidate: Path | None = None
     messages = []
     for candidate in candidates:
         for tool, build in TOOLCHAINS.get(fmt, DEFAULT_CHAIN):
@@ -245,21 +258,22 @@ def extract(path: Path, fmt: str, offset: int, job: Path, timeout: int, max_byte
             if code == 124:
                 # Limit exceeded: discard the result and make no further attempt.
                 shutil.rmtree(out, ignore_errors=True)
-                return ExtractResult("failed", tool, text, None)
+                return ExtractResult("failed", tool, text, None), None
             if not _has_files(out):
                 continue
             if code == 0 and fmt == "zip" and _zip_lacks_files(candidate, out):
                 code, text = 1, "the archive lists files that were not extracted"
             if code == 0:
-                return ExtractResult("ok", tool, "", out)
+                return ExtractResult("ok", tool, "", out), candidate
             if best is None:
                 # Keep the partial result so that a later attempt does not delete it.
                 keep = job / "partial"
                 shutil.rmtree(keep, ignore_errors=True)
                 shutil.move(out, keep)
                 best = ExtractResult("partial", tool, text.strip()[-500:], keep)
+                best_candidate = candidate
     if best is not None:
-        return best
+        return best, best_candidate
     if _is_encrypted(candidates[0], job):
-        return ExtractResult("encrypted", None, "password protected", None)
-    return ExtractResult("not_archive" if offset else "failed", None, "\n".join(messages)[-1000:], None)
+        return ExtractResult("encrypted", None, "password protected", None), None
+    return ExtractResult("not_archive" if offset else "failed", None, "\n".join(messages)[-1000:], None), None

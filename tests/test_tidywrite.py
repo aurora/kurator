@@ -168,7 +168,7 @@ class Manifest(TreeCase):
         digest = self.put("A/X.EXE", paths=("B/X.EXE",), place=("System/Tools", "X.EXE"))
         self.build()
         lines = (self.out / "TIDY-MANIFEST.tsv").read_text(encoding="utf-8").splitlines()
-        self.assertEqual(lines[0].split("\t"), ["hash", "path", "category", "places", "first place", "note"])
+        self.assertEqual(lines[0].split("\t"), ["hash", "path", "category", "places", "first place", "note", "first place bytes (hex)"])
         self.assertEqual(lines[1].split("\t")[:5], [digest, "System/Tools/X.EXE", "System/Tools", "2", "A/X.EXE"])
 
 

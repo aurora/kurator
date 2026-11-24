@@ -37,6 +37,18 @@ credit_files = ["FILE_ID.DIZ", "DESC.SDI", "*.NFO", "README", "README.TXT", "REA
 # pattern = "WINDOWS/**"       # `**` matches anything, `*` and `?` stay inside one folder or archive
 # encoding = "cp1252"          # any Python codec name for text: cp850, latin-1, utf-8, ...
 
+# How the names inside archives are read (ADR-0023). Kurator keeps the bytes of each name as the archive stored
+# them. `auto` reads valid UTF-8 as it is and anything else as cp437, which is what DOS archives need. A rule
+# gives the archives it matches another encoding; its pattern is matched against the path of the archive, and
+# `source` is optional. Names from a Windows archive, for example, are usually cp1252. Kurator never guesses;
+# `kurator names` shows what it found, and in the review you can set one archive by hand.
+# [names]
+# default = "auto"
+#
+# [[names.rules]]
+# pattern = "WINDOWS/**"
+# encoding = "cp1252"
+
 # The identity of the commits in generated git repositories (ADR-0018). The address may be published.
 # [export]
 # author = "Your Name <you@example.org>"
