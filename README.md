@@ -34,8 +34,13 @@ The unpack tools run in a [Distrobox](https://distrobox.it/):
 scripts/setup-distrobox.sh
 ```
 
-The script is the single list of required tools. `unrar` is non-free and comes from RPM Fusion, which is
-only enabled inside the box.
+`scripts/install-tools.sh` is the single list of required tools, and the setup script runs it inside the box.
+`unrar` is non-free and comes from RPM Fusion, which is only enabled inside the box. On a Fedora system without
+Distrobox, run `scripts/install-tools.sh` directly.
+
+`kurator check` shows which tools are installed. If one is missing, `scan`, `salvage`, `classify` and `export-git`
+say which tool and what stops working, and name the fix. CI runs the tests in a Fedora 44 container with the same
+tools (`.github/workflows/tests.yml`).
 
 Describe your archive, so the tool can recognise your own work:
 

@@ -147,7 +147,7 @@ def run_tool(cmd: list[str], cwd: Path, out: Path, timeout: int, max_bytes: int)
                 stderr=subprocess.STDOUT, start_new_session=True,
             )
         except FileNotFoundError:
-            return 127, f"Werkzeug fehlt: {cmd[0]}"
+            return 127, f"Tool not found: {cmd[0]}"
         started = time.monotonic()
         last_check = started
         reason = ""

@@ -112,10 +112,23 @@ distrobox enter kurator -- python3 -I tests/test_names.py
 ```
 
 ```bash
+distrobox enter kurator -- python3 -I tests/test_tools.py
+```
+
+```bash
 bin/kurator review
 ```
 
-Add every new external tool to `scripts/setup-distrobox.sh`. It is the only list of required tools.
+```bash
+scripts/run-tests.sh
+```
+
+runs every test file (inside the box). CI (`.github/workflows/tests.yml`) does the same in a Fedora 44 container, after
+`scripts/install-tools.sh`.
+
+Add every new external tool to `scripts/install-tools.sh`, which `scripts/setup-distrobox.sh` and CI both run. It is
+the only list of required tools. Name the tool and what it is for in `src/kurator/tools.py` too, so that a missing
+one is reported clearly. `tests/test_tools.py` checks that the two agree.
 
 ## Layout
 
@@ -153,6 +166,7 @@ Add every new external tool to `scripts/setup-distrobox.sh`. It is the only list
 | `src/kurator/textcodec.py` | The one place that turns bytes into text: encodings, rules, the owner's choice, the default (ADR-0022) |
 | `src/kurator/reencode.py` | The owner changes how a content is read, and what follows: markings, analysis, lineages (ADR-0022) |
 | `src/kurator/encodings.py` | Report: how texts are read, conflicts between rules, where UTF-8 is likely |
+| `src/kurator/tools.py` | The external tools, what each is for, and the message when one is missing |
 | `src/kurator/rawnames.py` | Raw bytes of names inside archives, from a listing under two encodings (ADR-0025) |
 | `src/kurator/namecodec.py` | The one place that turns raw name bytes into a path: the owner's choice per archive, rules, default (ADR-0023) |
 | `src/kurator/names.py` | Names report, raw bytes for older catalogs, the owner's choice for an archive |

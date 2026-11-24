@@ -1,0 +1,22 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    # The same distribution as the Distrobox (scripts/setup-distrobox.sh), so the tools are the same.
+    container: registry.fedoraproject.org/fedora:44
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the unpack tools
+        run: sh scripts/install-tools.sh
+      - name: Check the tools
+        run: python3 -I -c 'import sys; sys.path.insert(0, "src"); from kurator.cli import main; sys.exit(main())' check
+      - name: Run the tests
+        run: sh scripts/run-tests.sh

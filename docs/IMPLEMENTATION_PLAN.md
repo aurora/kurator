@@ -23,7 +23,7 @@ Reference run, a 544 MB DOS-era archive: 13,035 files, 25,822 locations includin
 - [x] Initialise the git repository.
 - [ ] Record the existing work as small logical commits.
 - [x] Choose a licence: MIT.
-- [ ] Add CI that runs the tests where the unpack tools are available.
+- [x] Add CI that runs the tests where the unpack tools are available: `.github/workflows/tests.yml`, `scripts/install-tools.sh`, `scripts/run-tests.sh`. The workflow has not run on GitHub yet; the same steps passed in a clean Fedora 44 container.
 - [x] Translate code comments to English.
 - [x] Translate CLI output and the report to English. `bericht.md` is now `report.md`.
 - [ ] Split `review.py`: server and security, pages, and queries. It mixes these today.
@@ -197,7 +197,8 @@ Optional and only for what rules cannot settle (ADR-0009).
 - [ ] Encoding proposals from chardet in `kurator encodings` (ADR-0026, accepted): the thresholds need the test with a foreign archive.
 - [ ] Language support as modules: C, assembler and BASIC are only partly handled.
 - [ ] More containers: disk images (ADF, DSK, IMG), InstallShield `.Z`, and PKLITE or LZEXE packed programs.
-- [ ] Installation beyond Distrobox, and a clear message when a tool is missing.
+- [x] A clear message when a tool is missing: `kurator check`, and a check before `scan`, `salvage`, `classify` and `export-git`.
+- [ ] Installation beyond Distrobox: `scripts/install-tools.sh` covers Fedora only. Other distributions and macOS are open.
 - [ ] Documentation for users, with screenshots that contain no private data.
 
 ## Known defects

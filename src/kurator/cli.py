@@ -22,6 +22,7 @@ from .names import (
     analyse as analyse_names, backfill_raw, choose_names, clear_names_choice, format_report as format_names,
     preview_names, stale_patterns,
 )
+from .tools import check_command, report as tools_report
 from .tidy import compile_rules, confirm_hits, exception_count, find_hits, undo_rule
 from .publishers import candidates, publisher_sources
 from .tidylibraries import find_libraries
@@ -483,6 +484,7 @@ def main(argv: list[str] | None = None) -> int:
     encodings = commands.add_parser("encodings", help="report: how texts are read, conflicts between rules, and where UTF-8 is likely")
     encodings.add_argument("--top", type=int, default=15, help="places shown per list")
     encodings.set_defaults(handler=_cmd_encodings)
+    commands.add_parser("check", help="check that the external tools are installed")
     names = commands.add_parser("names", help="report: how names inside archives are read; choose an encoding for one archive")
     names.add_argument("action", nargs="?", choices=("report", "choose", "reset"), default="report")
     names.add_argument("hash", nargs="?", help="the start of the archive's hash (choose, reset)")
@@ -505,7 +507,12 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
     args.workspace = args.workspace.resolve()
+    if args.command == "check":
+        return tools_report(sys.stdout)
     config = load_config(args.config)
+    stopped = check_command(args.command, sys.stderr)
+    if stopped:
+        return stopped
     conn = connect(args.workspace)
     try:
         return args.handler(args, conn, config)
