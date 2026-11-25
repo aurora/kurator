@@ -23,7 +23,7 @@ Reference run, a 544 MB DOS-era archive: 13,035 files, 25,822 locations includin
 - [x] Initialise the git repository.
 - [ ] Record the existing work as small logical commits.
 - [x] Choose a licence: MIT.
-- [x] Add CI that runs the tests where the unpack tools are available: `.github/workflows/tests.yml`, `scripts/install-tools.sh`, `scripts/run-tests.sh`. The workflow has not run on GitHub yet; the same steps passed in a clean Fedora 44 container.
+- [x] Add CI that runs the tests where the unpack tools are available: `.github/workflows/tests.yml`, `scripts/install-tools.sh`, `scripts/run-tests.sh`. The workflow ran on GitHub for `7d2b4b7` and passed (reported by the owner); the same steps also passed in a clean Fedora 44 container.
 - [x] Translate code comments to English.
 - [x] Translate CLI output and the report to English. `bericht.md` is now `report.md`.
 - [x] Split `review.py` (951 lines) into the server (`review_server`), queries (`review_queries`), shared fragments (`review_parts`), page mixins (`review_lineage`, `review_blob`, `review_browse`, `review_decisions`) and the assembly with its route tables (`review`). Checked by comparing 74 addresses of the old and the new code byte for byte on a copy of the real catalog, and by clicking through a decision in a real browser.
