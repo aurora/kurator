@@ -1948,5 +1948,42 @@ class Composition(unittest.TestCase):
             self.assertNotIn("from .review_server import", source, name)
 
 
+class StdinWatch(unittest.TestCase):
+    """The server must end when the pipe from the launcher closes (it is not a child of the launcher in the box)."""
+
+    CODE = (
+        "import sys, threading, time; sys.path.insert(0, sys.argv[1]);"
+        "from http.server import HTTPServer, BaseHTTPRequestHandler;"
+        "from kurator.review_server import stop_when_stdin_closes;"
+        "s = HTTPServer(('127.0.0.1', 0), BaseHTTPRequestHandler);"
+        "print(stop_when_stdin_closes(s), flush=True); s.serve_forever(); print('ended', flush=True)"
+    )
+
+    def _start(self, stdin):
+        import subprocess
+        src = str(Path(__file__).resolve().parent.parent / "src")
+        return subprocess.Popen([sys.executable, "-I", "-c", self.CODE, src], stdin=stdin,
+                                stdout=subprocess.PIPE, text=True)
+
+    def test_ends_when_the_pipe_closes(self):
+        import subprocess
+        proc = self._start(subprocess.PIPE)
+        self.assertEqual(proc.stdout.readline().strip(), "True")
+        proc.stdin.close()
+        self.assertEqual(proc.wait(timeout=10), 0)
+
+    def test_keeps_running_without_a_pipe(self):
+        import subprocess
+        proc = self._start(subprocess.DEVNULL)
+        try:
+            self.assertEqual(proc.stdout.readline().strip(), "False")
+            with self.assertRaises(subprocess.TimeoutExpired):
+                proc.wait(timeout=1)
+        finally:
+            proc.kill()
+            proc.wait()
+            proc.stdout.close()
+
+
 if __name__ == "__main__":
     unittest.main()

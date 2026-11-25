@@ -4,6 +4,9 @@ security headers, and hands requests to the pages and actions of the app (ADR-00
 Everything shown in the browser is escaped by the pages. This module never builds content from the archive.
 """
 
+import os
+import stat
+import threading
 import traceback
 from html import escape as e
 from http.server import BaseHTTPRequestHandler
@@ -18,6 +21,30 @@ from .webbase import BadRequest, valid_hash
 HOST = "127.0.0.1"
 STATIC = Path(__file__).parent / "static"
 STATIC_TYPES = {"app.css": "text/css; charset=utf-8", "app.js": "text/javascript; charset=utf-8"}
+
+
+def stop_when_stdin_closes(server) -> bool:
+    """Shuts the server down when its standard input reaches the end. Inside the Distrobox the server is not a
+    child of the launcher, so stopping the launcher sends it no signal: it keeps the port, until the pipe that
+    `distrobox enter` holds open is closed. Only a pipe or a socket counts; a terminal ends with SIGHUP, and
+    /dev/null or a file would end at once. Returns whether it watches."""
+    try:
+        mode = os.fstat(0).st_mode
+    except OSError:
+        return False
+    if not (stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode)):
+        return False
+
+    def watch() -> None:
+        try:
+            while os.read(0, 4096):
+                pass
+        except OSError:
+            pass
+        server.shutdown()
+
+    threading.Thread(target=watch, daemon=True).start()
+    return True
 
 
 def make_handler(app, port_holder: list[int]):

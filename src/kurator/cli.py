@@ -34,6 +34,7 @@ from .gaps import GAP_KINDS, format_gaps, gaps_of_kind, undeclared_pascal
 from .report import write_report
 from .textcodec import Texts
 from .review import create_server
+from .review_server import stop_when_stdin_closes
 from .salvage import process_all
 from .scan import scan_source
 
@@ -73,6 +74,7 @@ def _cmd_report(args, conn, config) -> int:
 def _cmd_review(args, conn, config) -> int:
     server = create_server(args.workspace, config, args.port)
     print(f"Review interface: http://127.0.0.1:{server.server_address[1]}/", flush=True)
+    stop_when_stdin_closes(server)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

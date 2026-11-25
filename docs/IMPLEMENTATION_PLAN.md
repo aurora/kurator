@@ -31,7 +31,7 @@ Reference run, a 544 MB DOS-era archive: 13,035 files, 25,822 locations includin
 
 ## M2 Review UI: open items
 
-- [ ] Fix: stopping the launcher leaves the server running inside the box, keeping the port busy.
+- [x] Fix: stopping the launcher left the server running inside the box, keeping the port busy. The review server now ends when the pipe from `distrobox enter` closes.
 - [x] Click through split, merge, date and file search in a real browser. Done on a copy of the real catalog after the split of `review.py`: search with a year filter, setting a version date, splitting a version off and merging it back; the catalog held what the pages showed (one date, three pins, 2 344 lineages as before).
 - [x] Annotation table and module (ADR-0011): `annotation`, `add_annotation`, `annotations_of`, `remove_annotation`.
 - [x] Annotations in the review UI: select text in the preview, choose a meaning, list and remove. Checked in a browser.
