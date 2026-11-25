@@ -54,6 +54,21 @@ def has_evidence(conn: sqlite3.Connection, hashes: list[str]) -> bool:
     )
 
 
+def unproven_decisions(conn: sqlite3.Connection) -> list[dict]:
+    """Decisions that overrule the proposal and have no marked evidence (ADR-0013), for the owner to look at again.
+    Each entry has the hash, the decision, the proposal, the note, the date and the first place."""
+    found = []
+    rows = conn.execute(
+        """SELECT d.hash, d.authorship, d.note, d.decided_at, b.proposal,
+                  (SELECT MIN(logical_path) FROM location l WHERE l.hash=d.hash) AS path
+           FROM decision d JOIN blob b ON b.hash=d.hash ORDER BY path, d.hash"""
+    ).fetchall()
+    for row in rows:
+        if contradicted(conn, [row["hash"]], row["authorship"]) and not has_evidence(conn, [row["hash"]]):
+            found.append(dict(row))
+    return found
+
+
 def clear_decision(conn: sqlite3.Connection, hashes: list[str]) -> None:
     for digest in hashes:
         conn.execute("DELETE FROM decision WHERE hash=?", (digest,))

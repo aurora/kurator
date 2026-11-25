@@ -186,7 +186,7 @@ one is reported clearly. `tests/test_tools.py` checks that the two agree.
 | `src/kurator/review_lineage.py` | Review pages for lineages: the queue and the page of one lineage; a mixin |
 | `src/kurator/review_blob.py` | Review pages for one content: file page, preview pane, text with markings, comparison of two; a mixin |
 | `src/kurator/review_browse.py` | Review pages that list files: search over all places, damaged files; a mixin |
-| `src/kurator/review_decisions.py` | Review pages and actions for decisions: the evidence question, decide, date, split, merge; a mixin |
+| `src/kurator/review_decisions.py` | Review pages and actions for decisions: the evidence question, decisions without evidence, decide, date, split, merge; a mixin |
 | `src/kurator/timeline.py` | Year filter and year bar for the UI lists |
 | `src/kurator/report.py` | Markdown report |
 | `src/kurator/db.py` | Schema and connections |

@@ -144,6 +144,31 @@ class ReviewCase(unittest.TestCase):
         self.assertEqual(self.authorship(digest)["authorship"], "likely_own")
         self.assertEqual(response.getheader("Location"), f"/family?h={digest}")
 
+    def test_decisions_without_evidence_are_listed_until_evidence_is_marked(self):
+        from kurator.decisions import unproven_decisions
+        digest = self.hash_of("A/HELPER.PAS")
+        self.assertNotIn("HELPER", self.get("/unproven"))
+        self.request("POST", "/decide", {"h": digest, "scope": "family", "value": "third_party", "note": "bought", "back": "/"})
+        page = self.get("/unproven")
+        self.assertIn("HELPER", page)
+        self.assertIn("bought", page)
+        self.assertIn("/unproven", self.get("/"))
+        conn = connect(self.ws)
+        try:
+            self.assertEqual([d["hash"] for d in unproven_decisions(conn)], [digest])
+            text = blob_path(self.ws, digest).read_bytes().decode("cp437")
+            add_annotation(conn, digest, text, 0, 5, "owner")
+            conn.commit()
+            self.assertEqual(unproven_decisions(conn), [])
+        finally:
+            conn.close()
+        self.assertNotIn("HELPER", self.get("/unproven"))
+
+    def test_a_decision_that_agrees_with_the_proposal_is_not_listed(self):
+        digest = self.hash_of("A/HELPER.PAS")
+        self.request("POST", "/decide", {"h": digest, "scope": "family", "value": "own", "back": "/"})
+        self.assertNotIn("HELPER", self.get("/unproven"))
+
     def test_family_decision_covers_all_versions(self):
         first, second = self.hash_of("A/LIB.PAS"), self.hash_of("B/LIB.PAS")
         self.request("POST", "/decide", {"h": first, "scope": "family", "value": "group", "back": "/"})

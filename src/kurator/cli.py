@@ -14,6 +14,8 @@ from .aisuggest import derive_value, open_suggestions, planned, run_suggestions,
 from .classify import classify
 from .config import load_config
 from .db import connect
+from .decisions import unproven_decisions
+from .webbase import LABELS
 from .ownerdata import export_decisions, import_decisions
 from .buildability import analyse, format_report
 from .coverage import analyse as analyse_coverage, format_report as format_coverage
@@ -81,6 +83,14 @@ def _cmd_review(args, conn, config) -> int:
         pass
     finally:
         server.server_close()
+    return 0
+
+
+def _cmd_unproven(args, conn, config) -> int:
+    found = unproven_decisions(conn)
+    for d in found:
+        print(f"{d['hash'][:12]}  {LABELS[d['authorship']]} (proposed: {LABELS[d['proposal']]})  {d['path'] or ''}")
+    print(f"{len(found)} decisions differ from the proposal and have no marked evidence.")
     return 0
 
 
@@ -453,6 +463,8 @@ def main(argv: list[str] | None = None) -> int:
     decisions.add_argument("action", choices=("export", "import"))
     decisions.add_argument("file", type=Path)
     decisions.set_defaults(handler=_cmd_decisions)
+    commands.add_parser("unproven", help="list decisions against a proposal that have no marked evidence").set_defaults(
+        handler=_cmd_unproven)
     gaps = commands.add_parser("gaps", help="show where detection runs out, grouped by extension")
     gaps.add_argument("--top", type=int, default=15, help="groups shown per list")
     gaps.set_defaults(handler=_cmd_gaps)

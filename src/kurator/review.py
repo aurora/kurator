@@ -40,7 +40,7 @@ PAGES = {
     "/encoding": "page_encoding", "/names": "page_names", "/ai": "page_ai", "/packages": "page_packages",
     "/tidy": "page_tidy", "/tidy-publishers": "page_tidy_publishers", "/tidy-libraries": "page_tidy_libraries",
     "/tidy-library": "page_tidy_library", "/tidy-packages": "page_tidy_packages",
-    "/tidy-package": "page_tidy_package", "/tidy-rule": "page_tidy_rule", "/package": "page_package",
+    "/tidy-package": "page_tidy_package", "/tidy-rule": "page_tidy_rule", "/package": "page_package", "/unproven": "page_unproven",
     "/rules": "page_rules", "/rule": "page_rule", "/rule-new": "page_rule_new",
 }
 ACTIONS = {

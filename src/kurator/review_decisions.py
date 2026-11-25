@@ -8,7 +8,9 @@ from html import escape as e
 from urllib.parse import urlencode
 
 from .classify import rebuild_family_group
-from .decisions import AUTHORSHIP_VALUES, clear_decision, contradicted, decide, has_evidence, set_version_date
+from .decisions import (
+    AUTHORSHIP_VALUES, clear_decision, contradicted, decide, has_evidence, set_version_date, unproven_decisions,
+)
 from .review_parts import family_url
 from .review_queries import family_of, members_of
 from .webbase import LABELS, BadRequest, safe_back, with_done
@@ -43,6 +45,26 @@ class DecisionPages:
             f'<input type="hidden" name="back" value="{e(back)}"><input type="hidden" name="confirmed" value="1">'
             '<button data-key="d">Decide without evidence<kbd>d</kbd></button></form> '
             f'<a data-key="c" href="{e(back)}">Cancel<kbd>c</kbd></a></p></div>'
+        ))
+
+    def page_unproven(self, conn, query) -> str:
+        """Decisions against the proposal that carry no marked evidence."""
+        found = unproven_decisions(conn)
+        rows = "".join(
+            f'<tr><td class="mono"><a href="/blob?h={d["hash"]}">{e(d["path"] or d["hash"][:12])}</a></td>'
+            f'<td>{e(LABELS[d["authorship"]])}</td><td class="muted">{e(LABELS[d["proposal"]])}</td>'
+            f'<td class="muted">{e(d["note"] or "")}</td><td class="muted">{e(d["decided_at"][:10])}</td></tr>'
+            for d in found
+        )
+        table = (
+            '<div class="tablewrap"><table><thead><tr><th>Content</th><th>You decided</th><th>Proposed</th><th>Note</th>'
+            f'<th>Date</th></tr></thead><tbody>{rows}</tbody></table></div>'
+            if found else '<p class="muted">Every decision against a proposal has marked evidence.</p>'
+        )
+        return self.layout("Without evidence", (
+            f'<h1>Decisions without evidence</h1><p class="muted">{len(found)} decisions differ from the proposal and '
+            'no notice or name is marked in the content. Open one and mark what convinced you, and rules can find the same '
+            f'evidence elsewhere.</p>{table}'
         ))
 
     def _decision_targets(self, conn, values: dict) -> list[str]:

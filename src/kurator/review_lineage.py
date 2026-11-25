@@ -67,6 +67,7 @@ class LineagePages:
             f'<p class="muted">{done} of {len(rows)} lineages fully decided. '
             f'Sorted by importance: conflicts first, then by usage and number of versions.</p>'
             f'<progress class="progress" value="{done}" max="{max(len(rows), 1)}"></progress>'
+            '<p class="muted"><a href="/unproven">Decisions without evidence</a></p>'
         )
         body.append(self._flash(conn, query))
         body.append(f'<div class="tabs">{links}</div>')

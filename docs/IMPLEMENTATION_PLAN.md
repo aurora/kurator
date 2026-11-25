@@ -53,7 +53,7 @@ Reference run, a 544 MB DOS-era archive: 13,035 files, 25,822 locations includin
 - [x] Extension tables move to `filetypes.py` and `kurator.toml` can extend them with `[kinds]` and
   `[languages]` (ADR-0014). Classification of the real catalog is unchanged by default (compared on a copy).
 - [x] Text encoding per content (ADR-0022): `textcodec.py`, `[encoding]` rules, owner's choice, `kurator encodings`, re-anchoring and detaching of markings, strict git export, owner data export. Names inside archives: ADR-0023, ADR-0025.
-- [ ] List decisions that differ from the proposal and have no evidence.
+- [x] List decisions that differ from the proposal and have no evidence: `kurator unproven` and the review page `/unproven`, linked from the queue. On the real catalog: 14 of 28 (counted again in SQL).
 - [ ] Export and import rules and their exceptions. They hold archive text, so treat them like notes.
 - [ ] Search every content once per rules page. Fine for thousands of files; add a text index if it gets slow.
 - [ ] Classify non-source content too, as needed by M4.
