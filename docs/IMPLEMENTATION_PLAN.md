@@ -87,6 +87,7 @@ Generate repositories from the catalog, so they can be rebuilt at any time (ADR-
   separate script. A sample of 34 places was complete in 88% of the cases.
 - [ ] Build a restored folder with the old compiler in an emulator (not part of Kurator; the manifest is the input).
 - [ ] Support both layouts: one repository per project, or a monorepo. Decide after comparing real output.
+  ADR-0027 (accepted) defines the unit: a snapshot per program version, libraries as repositories of their own, `DEPENDENCIES.TXT` in every commit. Not implemented yet.
 - [ ] Applications reference the library version they were found with.
 - [x] Exclude sensitive content and anything damaged, and third-party code and contents without authorship.
 - [x] Mark commits with estimated dates, and do not present them as exact (ADR-0010). A year from a notice can fall
