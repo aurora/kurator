@@ -38,7 +38,7 @@ Reference run, a 544 MB DOS-era archive: 13,035 files, 25,822 locations includin
 - [x] `author`/`owner` markings propose authorship and replace the heuristic's owners for that file. `year`
   markings date the version, after a date set by hand and before the file date (source `marked`).
   After a marking changes, the UI updates that one content. A full `classify` gives the same result.
-- [ ] Show the marked evidence next to the proposal in the lineage view, and list files that have a marking.
+- [x] Show the marked evidence next to the proposal in the lineage view (card "Marked by you", one line per marking with the versions that hold it), and list files that have a marking (`/browse?marked=1`, linked from the queue). Checked in a browser on a copy of the real catalog: 25 marked contents, as counted in SQL.
 - [x] Export and import annotations without the marked text. Import takes the text from the content and
   reports markings it had to skip (ADR-0004, ADR-0011).
 - [x] Rules from annotations (ADR-0012): pattern with any-number marker, hit preview, bulk confirm and reject,

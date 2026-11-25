@@ -8,6 +8,7 @@ from collections import Counter
 from html import escape as e
 from urllib.parse import urlencode
 
+from .annotations import annotations_of
 from .decisions import AUTHORSHIP_VALUES
 from .review_parts import (
     DECISION_KEYS, STATES, TODO_STATES, chip, decide_form, family_url, split_pane, state_chip, version_date,
@@ -18,6 +19,7 @@ from .timeline import YearFilter, period_text, year_bar, year_fields
 from .webbase import HASH, LABELS, BadRequest
 
 PAGE_SIZE = 100
+MARKED_SHOWN = 40
 
 
 class LineagePages:
@@ -67,7 +69,7 @@ class LineagePages:
             f'<p class="muted">{done} of {len(rows)} lineages fully decided. '
             f'Sorted by importance: conflicts first, then by usage and number of versions.</p>'
             f'<progress class="progress" value="{done}" max="{max(len(rows), 1)}"></progress>'
-            '<p class="muted"><a href="/unproven">Decisions without evidence</a></p>'
+            '<p class="muted"><a href="/unproven">Decisions without evidence</a> · <a href="/browse?marked=1">Files with a marking</a></p>'
         )
         body.append(self._flash(conn, query))
         body.append(f'<div class="tabs">{links}</div>')
@@ -223,7 +225,26 @@ class LineagePages:
             f'<li class="{owner}">{e(text)} <span class="muted">({count}×)</span></li>' for (owner, text), count in items
         )
         content = f'<ul class="marks">{listing}</ul>' if listing else '<p class="muted">No authorship notices found.</p>'
-        return f'<div><h2>Evidence in the source</h2><div class="card">{content}</div></div>'
+        return f'<div><h2>Evidence in the source</h2><div class="card">{content}</div>{self._marked_evidence(conn, members)}</div>'
+
+    def _marked_evidence(self, conn, members) -> str:
+        """What the owner marked in the versions of this lineage. The same marking in several versions is one line."""
+        groups: dict[tuple[str, str], list[tuple[int, str]]] = {}
+        for member in members:
+            for note in annotations_of(conn, member["hash"]):
+                groups.setdefault((note["meaning"], note["text"]), []).append((member["seq"], member["hash"]))
+        if not groups:
+            return '<h2>Marked by you</h2><div class="card"><p class="muted">Nothing marked in these versions.</p></div>'
+        listing = "".join(
+            f'<li><span class="chip">{e(meaning)}</span> <span class="mono">{e(text)}</span> '
+            + ", ".join(f'<a href="/blob?h={digest}">{seq}</a>' for seq, digest in places) + "</li>"
+            for (meaning, text), places in list(groups.items())[:MARKED_SHOWN]
+        )
+        more = f'<p class="muted">{len(groups) - MARKED_SHOWN} more not shown.</p>' if len(groups) > MARKED_SHOWN else ""
+        return (
+            '<h2>Marked by you</h2><div class="card"><ul class="marks">' + listing + '</ul>'
+            f'<p class="muted">The numbers are the versions that hold the marking.</p>{more}</div>'
+        )
 
     def _dependencies(self, conn, family, members) -> str:
         latest = conn.execute("SELECT uses FROM pascal_module WHERE hash=?", (members[-1]["hash"],)).fetchone()

@@ -16,12 +16,13 @@ class BrowsePages:
     def page_browse(self, conn, query) -> str:
         needle = query.get("q", "").strip()
         kind = query.get("kind", "")
+        marked = bool(query.get("marked"))
         chosen = YearFilter.parse(query)
         if chosen.when == "several":
             chosen = YearFilter(chosen.first, chosen.last)
 
         def url(changes: dict) -> str:
-            params = {"q": needle, "kind": kind, **chosen.params(), **changes}
+            params = {"q": needle, "kind": kind, "marked": "1" if marked else "", **chosen.params(), **changes}
             return "/browse?" + urlencode({key: value for key, value in params.items() if value})
 
         base, base_params = ["1=1"], []
@@ -31,6 +32,8 @@ class BrowsePages:
         if kind:
             base.append("b.kind=?")
             base_params.append(kind)
+        if marked:
+            base.append("EXISTS (SELECT 1 FROM annotation a WHERE a.hash=b.hash)")
         scope = " AND ".join(base)
         per_year = {
             int(r["y"]): r["n"]
@@ -53,11 +56,12 @@ class BrowsePages:
             f'<h1>Browse files</h1><form class="filters" method="get" action="/browse">'
             f'<input type="search" name="q" placeholder="Name or path contains…" value="{e(needle)}">'
             f'<select name="kind"><option value="">All kinds</option>{options}</select>{year_fields(sorted(per_year), chosen)}'
+            f'<label class="muted"><input type="checkbox" name="marked" value="1"{" checked" if marked else ""}> Marked by you only</label> '
             f'<button>Search</button> {when_links(url, chosen, {"undated": undated_count})}</form>'
             + year_bar(lambda year: url({"from": year, "to": year, "when": ""}), per_year, chosen)
         )
-        if not needle and not kind and not chosen.active:
-            return self.layout("Files", form + '<p class="muted">Enter a search term, choose a kind or pick a year.</p>')
+        if not needle and not kind and not marked and not chosen.active:
+            return self.layout("Files", form + '<p class="muted">Enter a search term, choose a kind, tick "Marked by you only" or pick a year.</p>')
         conditions, params = list(base), list(base_params)
         if chosen.first is not None:
             conditions.append("l.date_ok=1 AND substr(l.mtime,1,4)>=?")

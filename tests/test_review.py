@@ -164,6 +164,26 @@ class ReviewCase(unittest.TestCase):
             conn.close()
         self.assertNotIn("HELPER", self.get("/unproven"))
 
+    def test_the_lineage_shows_what_the_owner_marked_and_browse_lists_marked_files(self):
+        digest = self.hash_of("A/HELPER.PAS")
+        family = self.get(f"/family?h={digest}")
+        self.assertIn("Nothing marked in these versions.", family)
+        self.assertNotIn("HELPER", self.get("/browse?marked=1"))
+        conn = connect(self.ws)
+        try:
+            text = blob_path(self.ws, digest).read_bytes().decode("cp437")
+            add_annotation(conn, digest, text, 0, 5, "author")
+            conn.commit()
+        finally:
+            conn.close()
+        family = self.get(f"/family?h={digest}")
+        self.assertIn("Marked by you", family)
+        self.assertIn(">author<", family)
+        self.assertIn(f'/blob?h={digest}">', family)
+        self.assertIn("HELPER", self.get("/browse?marked=1"))
+        self.assertIn("LIB", self.get("/browse?q=LIB"))
+        self.assertNotIn("A/HELPER", self.get("/browse?marked=1&q=LIB"))
+
     def test_a_decision_that_agrees_with_the_proposal_is_not_listed(self):
         digest = self.hash_of("A/HELPER.PAS")
         self.request("POST", "/decide", {"h": digest, "scope": "family", "value": "own", "back": "/"})
