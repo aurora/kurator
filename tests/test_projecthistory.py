@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from kurator.cli import main
 from kurator.config import Config
 from kurator.db import connect
-from kurator.projecthistory import build_project, format_project
+from kurator.projecthistory import build_project, dependencies_text, format_project
 from kurator.scan import blob_path
 
 CONFIG = Config(sensitive_patterns=["/PRIVATE/"])
@@ -122,6 +122,67 @@ class Snapshots(ProjectCase):
         self.assertIn("FULL", commit.place)
         self.assertEqual(commit.gaps, [])
         self.assertIn("LIB.PAS", commit.tree)
+
+
+class Dependencies(ProjectCase):
+    def two_programs(self):
+        """Two programs use LIB, only the first uses ONLY. LIB has two versions in one lineage."""
+        lib1 = self.unit("T/A.RAR!/G/LIB.PAS", "unit lib; { 1 }\r\n")
+        lib2 = self.unit("T/A.RAR!/G/LIB2/LIB.PAS", "unit lib; { 2 }\r\n")
+        self.lineage("LIB", [lib1, lib2], ["1995-01-01T00:00:00", "1995-02-01T00:00:00"])
+        only = self.unit("T/A.RAR!/G/ONLY.PAS", "unit only;\r\n")
+        game = self.program("T/A.RAR!/G/GAME.PAS", "program game; uses lib, only, crt;\r\n", uses=["LIB", "ONLY", "CRT"])
+        other = self.program("T/B.RAR!/H/OTHER.PAS", "program other; uses lib;\r\n", uses=["LIB"])
+        self.unit("T/B.RAR!/H/LIB.PAS", "unit lib; { 1 }\r\n")
+        self.lineage("GAME", [game], ["1995-03-01T00:00:00"])
+        self.lineage("OTHER", [other], ["1995-03-01T00:00:00"])
+        return lib1, lib2, only
+
+    def test_a_library_is_referred_to_and_not_copied(self):
+        lib1, lib2, only = self.two_programs()
+        history = self.build("GAME")
+        commit = history.branches["main"][0]
+        self.assertEqual(sorted(commit.tree), ["GAME.PAS", "ONLY.PAS"])  # LIB is not in the tree, ONLY is
+        (library,) = [d for d in commit.dependencies if d.kind == "library"]
+        self.assertEqual((library.name, library.hash), ("LIB", lib1))
+        self.assertEqual(library.detail, "main, version 1 of 2")
+        self.assertEqual(list(history.libraries), ["LIB"])
+        self.assertEqual([c.digest for c in history.libraries["LIB"].branches["main"]], [lib1, lib2])
+
+    def test_standard_units_third_party_and_what_is_not_found_are_listed(self):
+        self.program("T/A.RAR!/G/GAME.PAS", "program game; uses crt, ext, gone;\r\n", uses=["CRT", "EXT", "GONE"])
+        ext = self.unit("T/A.RAR!/G/EXT.PAS", "unit ext;\r\n", authorship="third_party")
+        self.lineage("GAME", [self.conn.execute("SELECT hash FROM blob WHERE hash<>?", (ext,)).fetchone()[0]], ["1995-01-01T00:00:00"])
+        commit = self.main()[0]
+        kinds = {d.kind: d for d in commit.dependencies}
+        self.assertEqual(kinds["standard"].name, "CRT")
+        self.assertEqual((kinds["third-party"].name, kinds["third-party"].hash), ("EXT.PAS", ext))
+        self.assertEqual(kinds["not found"].detail, "missing unit: GONE")
+
+    def test_the_text_names_everything_that_is_not_in_the_tree(self):
+        self.two_programs()
+        commit = self.build("GAME").branches["main"][0]
+        text = dependencies_text(commit)
+        self.assertIn("Own libraries", text)
+        self.assertIn("LIB  ", text)
+        self.assertIn("main, version 1 of 2", text)
+        self.assertIn("Standard units", text)
+        self.assertNotIn("ONLY", text)
+
+    def test_a_program_with_nothing_besides_its_tree_says_so(self):
+        p = self.program("T/A.RAR!/G/GAME.PAS", "program game;\r\n")
+        self.lineage("GAME", [p], ["1995-01-01T00:00:00"])
+        self.assertIn("Nothing besides the files in this tree.", dependencies_text(self.main()[0]))
+
+    def test_a_unit_that_is_a_library_but_not_exportable_is_not_referred_to(self):
+        lib = self.unit("T/A.RAR!/G/LIB.PAS", "unit lib;\r\n", authorship="third_party")
+        self.lineage("LIB", [lib], ["1995-01-01T00:00:00"])
+        game = self.program("T/A.RAR!/G/GAME.PAS", "program game; uses lib;\r\n", uses=["LIB"])
+        other = self.program("T/B.RAR!/H/OTHER.PAS", "program other; uses lib;\r\n", uses=["LIB"])
+        self.lineage("GAME", [game], ["1995-03-01T00:00:00"])
+        history = self.build("GAME")
+        self.assertEqual(history.libraries, {})
+        self.assertEqual([d.kind for d in history.branches["main"][0].dependencies], ["third-party"])
 
 
 class LeftOut(ProjectCase):

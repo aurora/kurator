@@ -10,7 +10,7 @@ import shutil
 import sqlite3
 import subprocess
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -33,6 +33,9 @@ class Commit:
     message: str
     timestamp: int
     summary: str  # one line for the dry run
+    digest: str = ""  # the hash of the original content
+    number: int = 0  # the version number in its lineage
+    total: int = 0  # the versions in its lineage
 
 
 @dataclass
@@ -163,13 +166,13 @@ def build_history(conn: sqlite3.Connection, config: Config, workspace: Path, nam
                 f"Authorship: {value}", f"Original-SHA256: {member['hash']}", "Generated-by: kurator", "",
             ])
             summary = f"version {number}/{len(members)}  {date_short}  {value}"
-            commits.append(Commit("", filename, content, message, stamp, summary))
+            commits.append(Commit("", filename, content, message, stamp, summary, member["hash"], number, len(members)))
         if commits:
             built.append(commits)
     built.sort(key=lambda commits: -len(commits))  # stable: equal sizes keep the order of language and lineage
     for index, commits in enumerate(built):
         branch = "main" if index == 0 else f"variant-{index}"
-        history.branches[branch] = [Commit(branch, c.path, c.content, c.message, c.timestamp, c.summary) for c in commits]
+        history.branches[branch] = [replace(c, branch=branch) for c in commits]
     return history
 
 

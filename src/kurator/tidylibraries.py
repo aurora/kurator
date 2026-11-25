@@ -44,7 +44,7 @@ def _basis(name: str) -> str:
     return f"library {name}"
 
 
-def _users(conn: sqlite3.Connection) -> Counter:
+def unit_users(conn: sqlite3.Connection) -> Counter:
     """For each unit name, how many different programs use it."""
     count: Counter = Counter()
     for row in conn.execute(
@@ -60,7 +60,7 @@ def find_libraries(conn: sqlite3.Connection, config: Config) -> list[Library]:
     another version is placed or removed. Biggest library first."""
     if config.library_min_programs <= 0:
         return []
-    users = _users(conn)
+    users = unit_users(conn)
     wanted = {name for name, n in users.items() if n >= config.library_min_programs}
     own = ",".join("?" * len(OWN))
     rows = conn.execute(

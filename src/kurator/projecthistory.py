@@ -12,13 +12,23 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .config import Config
-from .gitexport import date_of, lineage_filename, reason_to_skip, to_text
-from .restore import ELSEWHERE, Place, Snapshot, find_places, plan_snapshot
+from .gitexport import History, build_history, date_of, lineage_filename, reason_to_skip, to_text
+from .restore import ELSEWHERE, Entry, Place, Snapshot, find_places, plan_snapshot
 from .scan import blob_path
 from .textcodec import encoding_of
+from .tidylibraries import unit_users
 
 EXPORTED_KINDS = ("source",)
 SHOWN_CHANGES = 8
+
+
+@dataclass
+class Dependency:
+    """Something the program uses that is not a file of the project tree."""
+    kind: str  # library | third-party | not exported | standard | not found
+    name: str
+    hash: str = ""
+    detail: str = ""  # for a library: the branch and version; otherwise the reason or the sentence of the gap
 
 
 @dataclass
@@ -34,6 +44,7 @@ class ProjectCommit:
     changes: list[tuple[str, str]] = field(default_factory=list)  # (added | changed | removed, path)
     gaps: list[str] = field(default_factory=list)
     standard: list[str] = field(default_factory=list)
+    dependencies: list[Dependency] = field(default_factory=list)
 
 
 @dataclass
@@ -41,6 +52,38 @@ class ProjectHistory:
     name: str
     branches: dict[str, list[ProjectCommit]] = field(default_factory=dict)
     skipped: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))  # reason -> hashes
+    libraries: dict[str, History] = field(default_factory=dict)  # the libraries the commits refer to
+
+
+class _Libraries:
+    """The libraries of the catalog: own units that `library_min_programs` programs use, each with the history that
+    the single-file export (ADR-0018) would write. A project refers to a version of it and does not copy it."""
+
+    def __init__(self, conn, config: Config, workspace: Path):
+        self.conn, self.config, self.workspace = conn, config, workspace
+        users = unit_users(conn) if config.library_min_programs > 0 else {}
+        self.names = {name for name, count in users.items() if count >= config.library_min_programs}
+        self.built: dict[str, History | None] = {}
+        self.versions: dict[str, tuple[str, str, int, int]] = {}  # hash -> (library, branch, number, total)
+
+    def _history(self, name: str) -> History | None:
+        if name not in self.built:
+            try:
+                history = build_history(self.conn, self.config, self.workspace, name)
+            except ValueError:
+                history = None
+            self.built[name] = history if history and history.branches else None
+            for branch, commits in (history.branches if self.built[name] else {}).items():
+                for commit in commits:
+                    self.versions[commit.digest] = (name, branch, commit.number, commit.total)
+        return self.built[name]
+
+    def find(self, rel: str, digest: str) -> tuple[str, str, int, int] | None:
+        """(library, branch, version, versions) if this file is a version of a library."""
+        stem = rel.rsplit("/", 1)[-1].rsplit(".", 1)[0].upper()
+        if stem in self.names and rel.upper().endswith(".PAS") and self._history(stem):
+            return self.versions.get(digest)
+        return None
 
 
 def _program_lineages(conn: sqlite3.Connection, name: str) -> list[sqlite3.Row]:
@@ -101,23 +144,23 @@ class _Filter:
         return None
 
 
-def _tree_paths(snapshot: Snapshot, filename: str) -> dict[str, str]:
+def _tree_paths(snapshot: Snapshot, filename: str) -> list[tuple[str, Entry]]:
     """The path of each file in the project tree, from the entries of a snapshot. The program lies at the root
     under the name of its lineage, because its versions were found under different names. What lies in its folder
     keeps its place below it, so the paths do not depend on the archive that the snapshot was taken from.
     Files from elsewhere in the archive keep their path under `_archive/`."""
     program = next(e for e in snapshot.entries if e.how == "program")
     folder = program.rel.rsplit("/", 1)[0] + "/" if "/" in program.rel else ""
-    paths = {}
+    paths = []
     for entry in snapshot.entries:
         if entry is program:
-            paths[filename] = entry.hash
+            paths.append((filename, entry))
         elif entry.rel.startswith(ELSEWHERE + "/") or not folder:
-            paths[entry.rel] = entry.hash
+            paths.append((entry.rel, entry))
         elif entry.rel.startswith(folder):
-            paths[entry.rel[len(folder):]] = entry.hash
+            paths.append((entry.rel[len(folder):], entry))
         else:
-            paths["_archive/" + entry.rel] = entry.hash
+            paths.append(("_archive/" + entry.rel, entry))
     return paths
 
 
@@ -133,6 +176,7 @@ def build_project(conn: sqlite3.Connection, config: Config, workspace: Path, nam
     if not families:
         raise ValueError(f"No program lineage is called {name}.")
     history, built, exported = ProjectHistory(name), [], _Filter(conn, config, workspace)
+    libraries, used = _Libraries(conn, config, workspace), set()
     for family in families:
         members = conn.execute(
             """SELECT m.hash, m.seq, m.best_date, m.date_ok, m.date_source FROM family_member m
@@ -153,16 +197,25 @@ def build_project(conn: sqlite3.Connection, config: Config, workspace: Path, nam
             place, snapshot = found
             stamp, date_text, date_short = date_of(member, previous)
             previous = stamp
-            files = {}
-            for rel, digest in _tree_paths(snapshot, filename).items():
-                why = exported.reason(digest)
+            files, dependencies = {}, []
+            for rel, entry in _tree_paths(snapshot, filename):
+                library = None if entry.how == "program" else libraries.find(entry.rel, entry.hash)
+                if library:
+                    used.add(library[0])
+                    dependencies.append(Dependency("library", library[0], entry.hash, f"{library[1]}, version {library[2]} of {library[3]}"))
+                    continue
+                why = exported.reason(entry.hash)
                 if why:
-                    history.skipped[why].add(digest)
+                    history.skipped[why].add(entry.hash)
+                    kind = "third-party" if why == "third-party code" else "not exported"
+                    dependencies.append(Dependency(kind, rel, entry.hash, why))
                 else:
-                    files[rel] = digest
+                    files[rel] = entry.hash
+            dependencies += [Dependency("standard", unit) for unit in snapshot.standard]
+            dependencies += [Dependency("not found", "", "", gap) for gap in snapshot.gaps]
             commit = ProjectCommit(
                 number, len(members), member["hash"], stamp, date_text, date_short, place.path,
-                files, _changes(tree, files), list(snapshot.gaps), list(snapshot.standard),
+                files, _changes(tree, files), list(snapshot.gaps), list(snapshot.standard), dependencies,
             )
             tree = files
             commits.append(commit)
@@ -171,7 +224,37 @@ def build_project(conn: sqlite3.Connection, config: Config, workspace: Path, nam
     built.sort(key=lambda commits: -len(commits))
     for index, commits in enumerate(built):
         history.branches["main" if index == 0 else f"variant-{index}"] = commits
+    history.libraries = {n: libraries.built[n] for n in sorted(used)}
     return history
+
+
+def _dependency_summary(dependencies: list[Dependency]) -> str:
+    libraries = [f"{d.name} ({d.detail})" for d in dependencies if d.kind == "library"]
+    parts = [f"library {', '.join(libraries)}"] if libraries else []
+    for kind in ("third-party", "not exported", "standard", "not found"):
+        count = sum(1 for d in dependencies if d.kind == kind)
+        if count:
+            parts.append(f"{count} {kind}")
+    return "; ".join(parts)
+
+
+def dependencies_text(commit: ProjectCommit) -> str:
+    """The content of `DEPENDENCIES.TXT` for one commit. Everything the program used that is not a file of the
+    tree is named here, so the list stays complete for what is left out."""
+    lines = [f"Dependencies of {commit.program[:12]} (version {commit.number} of {commit.total})", ""]
+    groups = (
+        ("library", "Own libraries (a repository of their own)"), ("third-party", "Third-party, not exported"),
+        ("not exported", "Not exported"), ("standard", "Standard units, not exported"), ("not found", "Not found"),
+    )
+    for kind, title in groups:
+        found = [d for d in commit.dependencies if d.kind == kind]
+        if found:
+            lines.append(title + ":")
+            lines += ["  " + "  ".join(x for x in (d.name, d.hash, d.detail) if x) for d in found]
+            lines.append("")
+    if len(lines) == 2:
+        lines.append("Nothing besides the files in this tree.")
+    return "\n".join(lines).rstrip() + "\n"
 
 
 def format_project(history: ProjectHistory) -> str:
@@ -184,12 +267,17 @@ def format_project(history: ProjectHistory) -> str:
                 f"  version {commit.number}/{commit.total}  {commit.date_short}  {len(commit.tree)} files, "
                 f"{len(commit.changes)} changed{gaps}  (snapshot at {commit.place})"
             )
+            if commit.dependencies:
+                lines.append("      depends on: " + _dependency_summary(commit.dependencies))
             lines += [f"      {how:<7} {path}" for how, path in commit.changes[:SHOWN_CHANGES]]
             if len(commit.changes) > SHOWN_CHANGES:
                 lines.append(f"      ... {len(commit.changes) - SHOWN_CHANGES} more")
             lines += [f"      gap: {gap}" for gap in commit.gaps[:SHOWN_CHANGES]]
     if not history.branches:
         lines.append(f"{history.name}: nothing to export")
+    for library, lib in history.libraries.items():
+        branches = ", ".join(f"{b} {len(c)} commits" for b, c in lib.branches.items())
+        lines.append(f"Library {library}: {branches}")
     for reason, hashes in sorted(history.skipped.items()):
         lines.append(f"Left out: {len(hashes)} contents, {reason}")
     return "\n".join(lines)
