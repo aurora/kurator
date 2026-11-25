@@ -78,12 +78,12 @@ class NamePages:
     def action_names_set(self, conn, form) -> str:
         digest = self._hash(form)
         try:
-            choose_names(conn, self.config, digest, form.get("encoding", ""))
+            choose_names(conn, self.workspace, self.config, digest, form.get("encoding", ""))
         except ValueError as error:
             raise BadRequest(str(error)) from error
         return with_done(form.get("back") or f"/blob?h={digest}", digest)
 
     def action_names_reset(self, conn, form) -> str:
         digest = self._hash(form)
-        clear_names_choice(conn, self.config, digest)
+        clear_names_choice(conn, self.workspace, self.config, digest)
         return with_done(form.get("back") or f"/blob?h={digest}", digest)

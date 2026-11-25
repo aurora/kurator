@@ -321,11 +321,11 @@ def _names(args, conn, config) -> int:
         if args.action == "choose":
             for before, after in preview_names(conn, config, digest, args.encoding, 8):
                 print(f"  {before}  ->  {after}")
-            places = choose_names(conn, config, digest, args.encoding)
+            places = choose_names(conn, args.workspace, config, digest, args.encoding, log=print)
         else:
-            places = clear_names_choice(conn, config, digest)
+            places = clear_names_choice(conn, args.workspace, config, digest, log=print)
         conn.commit()
-        print(f"{places} places built again. Run `kurator classify` to carry the new names to lineages and packages.")
+        print(f"{places} places built again, with lineages and packages.")
         stale = stale_patterns(conn, config)
         if stale:
             print("Rules that match no place now:")

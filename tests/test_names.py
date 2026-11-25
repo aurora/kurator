@@ -128,11 +128,11 @@ class Decoding(Pipeline):
 
     def test_the_owners_choice_beats_a_rule_and_survives_a_rebuild(self):
         rule = replace(self.config, names_rules=[{"pattern": "T/**", "encoding": "cp850"}])
-        choose_names(self.conn, rule, self.digest, "cp1252")
+        choose_names(self.conn, self.ws, rule, self.digest, "cp1252")
         self.assertEqual(self.places("T/W.ZIP!/%"), ["T/W.ZIP!/BöRSE.JPG"])
         self.assertEqual(self.rebuilt(rule), ["T/W.ZIP!/BöRSE.JPG"])
         self.assertEqual(archive_encoding(self.conn, rule, self.digest), ("cp1252", "choice"))
-        clear_names_choice(self.conn, rule, self.digest)
+        clear_names_choice(self.conn, self.ws, rule, self.digest)
         self.assertEqual(self.places("T/W.ZIP!/%"), ["T/W.ZIP!/B÷RSE.JPG"])  # byte F6 is "÷" in cp850 as in cp437
         self.assertEqual(archive_encoding(self.conn, rule, self.digest)[1], "rule 1")
 
@@ -151,18 +151,29 @@ class Decoding(Pipeline):
 
     def test_a_choice_for_something_that_is_not_an_archive_is_refused(self):
         with self.assertRaises(ValueError):
-            choose_names(self.conn, self.config, "0" * 64, "cp1252")
+            choose_names(self.conn, self.ws, self.config, "0" * 64, "cp1252")
         with self.assertRaises(ValueError):
-            choose_names(self.conn, self.config, self.digest, "nonsense")
+            choose_names(self.conn, self.ws, self.config, self.digest, "nonsense")
 
     def test_the_preview_shows_names_that_would_change(self):
         self.assertEqual(preview_names(self.conn, self.config, self.digest, "cp1252"), [("B÷RSE.JPG", "BöRSE.JPG")])
         self.assertEqual(preview_names(self.conn, self.config, self.digest, "cp437"), [])
 
+    def test_lineages_follow_a_choice_without_a_separate_classify(self):
+        self.write("T/P.ZIP", raw_zip([(b"K\xf6NIG.PAS", 0)]))
+        self.run_all()
+        digest = self.archive_hash("T/P.ZIP")
+        names = lambda: [r["name"] for r in self.conn.execute("SELECT name FROM family")]
+        self.assertEqual(names(), ["K÷NIG"])
+        choose_names(self.conn, self.ws, self.config, digest, "cp1252")
+        self.assertEqual(names(), ["KÖNIG"])
+        clear_names_choice(self.conn, self.ws, self.config, digest)
+        self.assertEqual(names(), ["K÷NIG"])
+
     def test_decisions_stay_where_they_are_when_names_change(self):
         member = self.conn.execute("SELECT hash FROM archive_member").fetchone()["hash"]
         self.conn.execute("INSERT INTO decision VALUES (?,?,?,?)", (member, "own", None, "2026-01-01T00:00:00"))
-        choose_names(self.conn, self.config, self.digest, "cp1252")
+        choose_names(self.conn, self.ws, self.config, self.digest, "cp1252")
         classify(self.conn, self.ws, self.config, log=QUIET)
         self.assertEqual(self.conn.execute("SELECT authorship FROM decision WHERE hash=?", (member,)).fetchone()[0], "own")
 
@@ -310,7 +321,7 @@ class OwnerData(Pipeline):
         self.write("T/W.ZIP", raw_zip([(b"B\xf6RSE.JPG", 0)]))
         self.run_all()
         digest = self.archive_hash("T/W.ZIP")
-        choose_names(self.conn, self.config, digest, "cp1252")
+        choose_names(self.conn, self.ws, self.config, digest, "cp1252")
         exported = export_all(self.conn)
         self.assertEqual([r["encoding"] for r in exported["names_choices"]], ["cp1252"])
         self.conn.execute("DELETE FROM names_choice")

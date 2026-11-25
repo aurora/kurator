@@ -13,7 +13,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .archive import EXTENSIONS, carve
-from .classify import build_locations
+from .classify import classify
 from .config import Config
 from .namecodec import AUTO, NameResolver, build_name_rules, check_names_encoding, decode_name
 from .paths import glob_regex
@@ -166,15 +166,15 @@ def format_report(analysis: Analysis, top: int = 20) -> str:
     return "\n".join(lines)
 
 
-def _rebuild(conn: sqlite3.Connection, config: Config) -> int:
-    """The places are derived: they are made again with the encodings in force. The lineages and packages follow
-    with the next `kurator classify`."""
-    conn.execute("DELETE FROM location")
-    return build_locations(conn, build_name_rules(config.names_rules), config.names_default)
+def _rebuild(conn: sqlite3.Connection, workspace: Path, config: Config, log) -> int:
+    """Everything derived from the places is made again with the encodings in force: kinds, lineages and packages
+    follow the names, as after `kurator classify`. Decisions are not touched."""
+    classify(conn, workspace, config, log=log)
+    return conn.execute("SELECT COUNT(*) FROM location").fetchone()[0]
 
 
-def choose_names(conn: sqlite3.Connection, config: Config, digest: str, encoding: str) -> int:
-    """The owner's choice for the names inside one archive. Returns how many places there are afterwards."""
+def choose_names(conn: sqlite3.Connection, workspace: Path, config: Config, digest: str, encoding: str, log=lambda *_: None) -> int:
+    """The owner's choice for the names inside one archive. Classifies again, and returns how many places there are."""
     encoding = check_names_encoding(encoding)
     if conn.execute("SELECT 1 FROM archive WHERE hash=?", (digest,)).fetchone() is None:
         raise ValueError("This content is not an archive")
@@ -182,12 +182,12 @@ def choose_names(conn: sqlite3.Connection, config: Config, digest: str, encoding
         "INSERT OR REPLACE INTO names_choice(hash, encoding, chosen_at) VALUES (?,?,?)",
         (digest, encoding, datetime.now().isoformat(timespec="seconds")),
     )
-    return _rebuild(conn, config)
+    return _rebuild(conn, workspace, config, log)
 
 
-def clear_names_choice(conn: sqlite3.Connection, config: Config, digest: str) -> int:
+def clear_names_choice(conn: sqlite3.Connection, workspace: Path, config: Config, digest: str, log=lambda *_: None) -> int:
     conn.execute("DELETE FROM names_choice WHERE hash=?", (digest,))
-    return _rebuild(conn, config)
+    return _rebuild(conn, workspace, config, log)
 
 
 def archive_encoding(conn: sqlite3.Connection, config: Config, digest: str) -> tuple[str, str]:
