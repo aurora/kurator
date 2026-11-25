@@ -105,6 +105,9 @@ max_characters = 400000   # most text sent per run (the start of each file only)
 # api_key_env = "OPENROUTER_API_KEY"        # the NAME of the variable
 # json_mode = true                          # set false if the provider rejects a JSON answer
 # min_interval_seconds = 0                  # pause between requests; raise it for a low rate limit
+# price_input_per_million = 0.50            # what you pay per million tokens; with both prices,
+# price_output_per_million = 1.50           # `ai suggest` shows the expected cost before it asks
+# currency = "USD"                          # only a label for the amount
 #
 # A local server needs no key, for example Ollama:
 # [ai.providers.local]

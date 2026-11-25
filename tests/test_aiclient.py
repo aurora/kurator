@@ -280,6 +280,19 @@ class Settings(unittest.TestCase):
             with self.assertRaises(ValueError, msg=bad):
                 self.load(self.REMOTE + f"min_interval_seconds = {bad}\n")
 
+    def test_prices_come_in_a_pair_and_are_checked(self):
+        provider = self.load(self.REMOTE).ai.providers["or"]
+        self.assertEqual((provider.price_input_per_million, provider.price_output_per_million, provider.currency), (None, None, ""))
+        priced = self.load(self.REMOTE + 'price_input_per_million = 0.5\nprice_output_per_million = 1\ncurrency = "USD"\n').ai.providers["or"]
+        self.assertEqual((priced.price_input_per_million, priced.price_output_per_million, priced.currency), (0.5, 1, "USD"))
+        for bad in ("price_input_per_million = 1\n", "price_output_per_million = 1\n",
+                    "price_input_per_million = -1\nprice_output_per_million = 1\n",
+                    'price_input_per_million = "cheap"\nprice_output_per_million = 1\n',
+                    "price_input_per_million = true\nprice_output_per_million = 1\n",
+                    'currency = "much too long a label"\n'):
+            with self.assertRaises(ValueError, msg=bad):
+                self.load(self.REMOTE + bad)
+
     def test_default_has_no_provider(self):
         self.assertIsNone(Config().ai.provider)
         self.assertIsNone(load_config(None).ai.provider)

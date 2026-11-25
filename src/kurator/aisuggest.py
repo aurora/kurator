@@ -23,6 +23,9 @@ PROMPT_VERSION = 1
 MIN_QUOTE_CHARS = 4  # apart from white space
 MAX_REASON = 300
 MAX_ERRORS_IN_A_ROW = 3
+# For the estimate only. Old DOS text and code take more tokens per character than prose, so the guess errs high.
+CHARS_PER_TOKEN = 3
+ANSWER_TOKENS = 100  # the answer is one small JSON object
 
 PROMPT_SYSTEM = (
     "You help catalogue an old software archive. You get the start of one file between the markers "
@@ -51,6 +54,36 @@ class Result:
 
 def user_text(head: str) -> str:
     return f"<<<FILE\n{head}\nFILE>>>"
+
+
+@dataclass
+class Estimate:
+    requests: int
+    input_tokens: int
+    output_tokens: int
+    cost: float | None  # None unless the owner configured both prices
+    currency: str
+
+
+def estimate_cost(provider, candidates: list[Candidate]) -> Estimate:
+    """A rough size of a run (tokens from characters) and, only with configured prices, what it would cost."""
+    chars = sum(len(PROMPT_SYSTEM) + len(user_text(c.head)) for c in candidates)
+    tokens_in, tokens_out = -(-chars // CHARS_PER_TOKEN), ANSWER_TOKENS * len(candidates)
+    cost = None
+    if provider.price_input_per_million is not None and provider.price_output_per_million is not None:
+        cost = (tokens_in * provider.price_input_per_million + tokens_out * provider.price_output_per_million) / 1_000_000
+    return Estimate(len(candidates), tokens_in, tokens_out, cost, provider.currency)
+
+
+def format_estimate(estimate: Estimate) -> str:
+    size = (
+        f"Expected size: about {estimate.input_tokens} input and {estimate.output_tokens} output tokens "
+        f"in {estimate.requests} requests (a rough guess, {CHARS_PER_TOKEN} characters per token)."
+    )
+    if estimate.cost is None:
+        return size + " No cost shown: set price_input_per_million and price_output_per_million for this provider."
+    amount = f"{estimate.cost:.4f}".rstrip("0").rstrip(".") if estimate.cost >= 0.0001 else "less than 0.0001"
+    return f"{size}\nExpected cost: about {amount} {estimate.currency}".rstrip() + ", from the prices in kurator.toml. The provider's bill counts."
 
 
 def parse_answer(raw: str) -> tuple[list[str], str]:

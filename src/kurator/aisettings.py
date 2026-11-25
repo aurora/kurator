@@ -8,7 +8,8 @@ from urllib.parse import urlsplit
 
 PROTOCOLS = ("openai",)
 LOOPBACK = ("localhost", "127.0.0.1", "::1")
-_PROVIDER_KEYS = {"protocol", "base_url", "model", "api_key_env", "json_mode", "min_interval_seconds"}
+MAX_CURRENCY = 8
+_PROVIDER_KEYS = {"protocol", "base_url", "model", "api_key_env", "json_mode", "min_interval_seconds", "price_input_per_million", "price_output_per_million", "currency"}
 _AI_KEYS = {"provider", "providers", "max_requests", "max_characters"}
 
 
@@ -21,6 +22,10 @@ class Provider:
     api_key_env: str | None = None
     json_mode: bool = True  # ask for a JSON answer; switch off for a provider that rejects it
     min_interval_seconds: float = 0  # pause between requests, for providers with a low rate limit
+    # What the owner pays per million tokens. Without both, no cost is shown: Kurator never invents a price.
+    price_input_per_million: float | None = None
+    price_output_per_million: float | None = None
+    currency: str = ""
 
 
 @dataclass
@@ -60,7 +65,20 @@ def _provider(name: str, table: dict) -> Provider:
     pause = table.get("min_interval_seconds", 0)
     if isinstance(pause, bool) or not isinstance(pause, (int, float)) or pause < 0:
         raise ValueError(f"[ai.providers.{name}]: min_interval_seconds must be a number of at least 0")
-    return Provider(name, protocol, base_url, model, api_key_env, bool(table.get("json_mode", True)), pause)
+    prices = [table.get(key) for key in ("price_input_per_million", "price_output_per_million")]
+    if any(p is not None for p in prices):
+        if any(p is None or isinstance(p, bool) or not isinstance(p, (int, float)) or p < 0 for p in prices):
+            raise ValueError(
+                f"[ai.providers.{name}]: price_input_per_million and price_output_per_million go together, "
+                "each a number of at least 0"
+            )
+    currency = table.get("currency", "")
+    if not isinstance(currency, str) or len(currency.strip()) > MAX_CURRENCY:
+        raise ValueError(f"[ai.providers.{name}]: currency must be a short text such as USD")
+    return Provider(
+        name, protocol, base_url, model, api_key_env, bool(table.get("json_mode", True)), pause,
+        prices[0], prices[1], currency.strip(),
+    )
 
 
 def build_ai_settings(table: dict) -> AiSettings:

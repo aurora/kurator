@@ -184,7 +184,7 @@ Optional and only for what rules cannot settle (ADR-0009).
 - [ ] (original idea) Package credit: a credit document such as FILE_ID.DIZ proposes authorship for the files in its
   archive or folder, including non-text content. Needs its own ADR. A rough count: 496 archives and folders
   with such a document, 5 767 contents in them, 4 962 of those without a clear proposal.
-- [ ] Show the expected cost before a run. The list of what would be sent exists (`kurator ai plan`).
+- [x] Show the expected cost before a run (ADR-0015): `kurator ai suggest` prints the expected tokens, and the cost when the provider has `price_input_per_million` and `price_output_per_million` (never a price of our own). Tokens are guessed at 3 characters each and 100 output tokens per answer; the real bill counts. Checked by hand on the real catalog (50 requests: 31 273 + 5 000 tokens, 0.0231 USD at 0.5/1.5). Not shown on the review page for one file.
 - [ ] Use cases: unclear authorship, project descriptions, ambiguous categories.
 - [ ] Results are proposals only, never decisions.
 - [ ] Support a local model for sensitive content.

@@ -9,9 +9,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from kurator.aiclient import AiError, AiQuotaError
 from kurator.annotations import annotations_of
 from kurator.aigate import Candidate
-from kurator.aisettings import AiSettings
+from kurator.aisettings import AiSettings, Provider
 from kurator.aisuggest import (
-    MAX_ERRORS_IN_A_ROW, PROMPT_SYSTEM, accept_suggestion, ask_about, derive_value, dismiss_suggestion, open_suggestions,
+    MAX_ERRORS_IN_A_ROW, PROMPT_SYSTEM, accept_suggestion, ask_about, derive_value, dismiss_suggestion, estimate_cost, format_estimate,
+    open_suggestions,
     parse_answer, quotes_of, run_suggestions, suggestion_for, unasked, verify_quotes,
 )
 from kurator.config import Config
@@ -43,6 +44,42 @@ class ParseAnswer(unittest.TestCase):
 
     def test_a_long_reason_is_cut(self):
         self.assertLessEqual(len(parse_answer(reply("a b c d", reason="x" * 5000))[1]), 300)
+
+
+class EstimateCase(unittest.TestCase):
+    def provider(self, **changes):
+        return Provider(**{"name": "p", "protocol": "openai", "base_url": "https://x.example/v1", "model": "m", **changes})
+
+    def candidates(self, count, size=300):
+        return [Candidate(f"{i:064x}", "x" * size) for i in range(count)]
+
+    def test_without_prices_only_the_size_is_shown(self):
+        estimate = estimate_cost(self.provider(), self.candidates(2))
+        self.assertIsNone(estimate.cost)
+        self.assertEqual((estimate.requests, estimate.output_tokens), (2, 200))
+        self.assertGreater(estimate.input_tokens, 2 * 300 // 3)
+        text = format_estimate(estimate)
+        self.assertIn("No cost shown", text)
+        self.assertNotIn("Expected cost", text)
+
+    def test_with_both_prices_the_cost_follows_from_the_tokens(self):
+        provider = self.provider(price_input_per_million=1.0, price_output_per_million=2.0, currency="EUR")
+        estimate = estimate_cost(provider, self.candidates(10))
+        self.assertAlmostEqual(estimate.cost, (estimate.input_tokens * 1.0 + estimate.output_tokens * 2.0) / 1_000_000)
+        text = format_estimate(estimate)
+        self.assertIn("Expected cost: about", text)
+        self.assertIn("EUR", text)
+
+    def test_the_size_grows_with_the_text_and_the_number_of_requests(self):
+        small = estimate_cost(self.provider(), self.candidates(1))
+        more = estimate_cost(self.provider(), self.candidates(3))
+        longer = estimate_cost(self.provider(), self.candidates(1, 3000))
+        self.assertGreater(more.input_tokens, small.input_tokens)
+        self.assertGreater(longer.input_tokens, small.input_tokens)
+
+    def test_a_free_local_run_shows_a_cost_of_nothing_when_prices_are_zero(self):
+        text = format_estimate(estimate_cost(self.provider(price_input_per_million=0, price_output_per_million=0), self.candidates(1)))
+        self.assertIn("less than 0.0001", text)
 
 
 class VerifyQuotes(unittest.TestCase):
