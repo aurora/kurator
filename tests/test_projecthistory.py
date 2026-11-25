@@ -1,4 +1,5 @@
 import hashlib
+import re
 import json
 import sys
 import tempfile
@@ -11,6 +12,7 @@ from kurator.cli import main
 from kurator.config import Config
 from kurator.db import connect
 from kurator.projecthistory import build_project, dependencies_text, format_project
+from kurator.projectwrite import _safe_path, write_projects
 from kurator.scan import blob_path
 
 CONFIG = Config(sensitive_patterns=["/PRIVATE/"])
@@ -230,21 +232,128 @@ class Branches(ProjectCase):
         self.assertEqual({k: len(v) for k, v in history.branches.items()}, {"main": 2, "variant-1": 1})
 
 
+IDENTITY = "Jane Doe <jane@example.org>"
+
+
+def git(folder, *args):
+    import subprocess
+    done = subprocess.run(["git", "-C", str(folder), *args], capture_output=True, text=True, check=True)
+    return done.stdout
+
+
+class Writing(ProjectCase):
+    def setUp(self):
+        super().setUp()
+        self.config = Config(sensitive_patterns=["/PRIVATE/"], export_author=IDENTITY)
+        self.out = Path(self._tmp.name) / "out"
+
+    def library_and_game(self):
+        lib1 = self.unit("T/A.RAR!/G/LIB.PAS", "unit lib; { 1 }\r\n")
+        lib2 = self.unit("T/A.RAR!/G/LIB2/LIB.PAS", "unit lib; { 2 }\r\n")
+        self.lineage("LIB", [lib1, lib2], ["1995-01-01T00:00:00", "1995-02-01T00:00:00"])
+        game = self.program("T/A.RAR!/G/GAME.PAS", "program game; uses lib, own;\r\n", uses=["LIB", "OWN"])
+        self.unit("T/A.RAR!/G/OWN.PAS", "unit own;\r\n")
+        other = self.program("T/B.RAR!/H/OTHER.PAS", "program other; uses lib;\r\n", uses=["LIB"])
+        self.unit("T/B.RAR!/H/LIB.PAS", "unit lib; { 1 }\r\n")
+        self.lineage("GAME", [game], ["1995-03-01T00:00:00"])
+        self.lineage("OTHER", [other], ["1995-03-01T00:00:00"])
+        return lib1, lib2
+
+    def write(self, name="GAME", out=None):
+        names = [name] if isinstance(name, str) else name
+        histories = [build_project(self.conn, self.config, self.ws, n) for n in names]
+        return write_projects(self.conn, self.config, self.ws, histories, out or self.out)
+
+    def test_the_project_is_a_repository_with_the_tree_and_the_dependencies_file(self):
+        self.library_and_game()
+        done = self.write()
+        repo = done["projects"]["GAME"]
+        self.assertEqual(git(repo, "rev-list", "--count", "main").strip(), "1")
+        self.assertEqual(sorted(git(repo, "ls-tree", "-r", "--name-only", "main").split()), ["DEPENDENCIES.TXT", "GAME.PAS", "OWN.PAS"])
+        self.assertEqual(git(repo, "show", "main:GAME.PAS"), "program game; uses lib, own;\n")
+        self.assertIn("Original-SHA256: ", git(repo, "log", "-1", "--format=%B"))
+
+    def test_the_dependencies_name_the_commit_that_holds_the_library_version(self):
+        lib1, _ = self.library_and_game()
+        done = self.write()
+        library = done["libraries"]["LIB"]
+        deps = git(done["projects"]["GAME"], "show", "main:DEPENDENCIES.TXT")
+        # the commit is found independently: by the original hash in the message of the library repository
+        found = [
+            h for h in git(library, "rev-list", "--all").split()
+            if f"Original-SHA256: {lib1}" in git(library, "log", "-1", "--format=%B", h)
+        ]
+        self.assertEqual(len(found), 1)
+        self.assertIn(f"commit {found[0]}", deps)
+        self.assertEqual(git(library, "show", f"{found[0]}:LIB.PAS"), "unit lib; { 1 }\n")
+
+    def test_the_same_catalog_gives_the_same_hashes(self):
+        self.library_and_game()
+        first = self.write(out=Path(self._tmp.name) / "one")
+        second = self.write(out=Path(self._tmp.name) / "two")
+        self.assertEqual(git(first["projects"]["GAME"], "rev-parse", "main"), git(second["projects"]["GAME"], "rev-parse", "main"))
+        self.assertEqual(git(first["libraries"]["LIB"], "rev-parse", "main"), git(second["libraries"]["LIB"], "rev-parse", "main"))
+
+    def test_a_later_commit_removes_a_file_that_dropped_out(self):
+        p1 = self.program("T/A.RAR!/G/GAME.PAS", "program game; uses own;\r\n", uses=["OWN"])
+        self.unit("T/A.RAR!/G/OWN.PAS", "unit own;\r\n")
+        p2 = self.program("T/B.RAR!/G/GAME.PAS", "program game;\r\n")
+        self.lineage("GAME", [p1, p2], ["1995-01-01T00:00:00", "1995-02-01T00:00:00"])
+        repo = self.write()["projects"]["GAME"]
+        self.assertEqual(git(repo, "ls-tree", "--name-only", "main~1").split(), ["DEPENDENCIES.TXT", "GAME.PAS", "OWN.PAS"])
+        self.assertEqual(git(repo, "ls-tree", "--name-only", "main").split(), ["DEPENDENCIES.TXT", "GAME.PAS"])
+
+    def test_a_library_that_several_projects_use_is_written_once(self):
+        self.library_and_game()
+        done = self.write(["GAME", "OTHER"])
+        self.assertEqual(list(done["libraries"]), ["LIB"])
+        a = git(done["projects"]["GAME"], "show", "main:DEPENDENCIES.TXT")
+        b = git(done["projects"]["OTHER"], "show", "main:DEPENDENCIES.TXT")
+        commit = lambda text: re.search(r"commit ([0-9a-f]{40})", text).group(1)
+        self.assertEqual(commit(a), commit(b))  # both were built with version 1 of the library
+
+    def test_an_existing_directory_is_never_changed_and_nothing_is_left_behind(self):
+        self.library_and_game()
+        (self.out / "projects" / "GAME").mkdir(parents=True)
+        with self.assertRaises(ValueError):
+            self.write()
+        self.assertEqual(list((self.out / "projects" / "GAME").iterdir()), [])
+        self.assertFalse((self.out / "libraries").exists())
+
+    def test_without_an_identity_nothing_is_written(self):
+        self.library_and_game()
+        self.config = Config()
+        with self.assertRaises(ValueError):
+            self.write()
+        self.assertFalse(self.out.exists())
+
+    def test_names_from_an_archive_are_made_safe(self):
+        for path in ("../x", "a/../../b", "/abs", "A B/C:D"):
+            safe = _safe_path(path, set())
+            self.assertNotIn("..", safe.split("/"))
+            self.assertFalse(safe.startswith("/"))
+        self.assertEqual(_safe_path("A/B", {"A/B"}), "A/B.2")
+        self.assertEqual(_safe_path("dependencies.txt", set()), "dependencies.txt.2")
+
+
 class Command(ProjectCase):
-    def test_the_dry_run_prints_the_commits_and_writing_is_refused_for_now(self):
+    def test_the_dry_run_writes_nothing_and_without_it_the_repositories_are_written(self):
         p = self.program("T/A.RAR!/GAME/GAME.PAS", "program game;\r\n")
         self.lineage("GAME", [p], ["1995-01-01T00:00:00"])
         self.conn.commit()
         out = Path(self._tmp.name) / "out"
-        base = ["--workspace", str(self.ws), "--config", str(Path(self._tmp.name) / "none.toml")]
+        config = Path(self._tmp.name) / "kurator.toml"
+        config.write_text(f'[export]\nauthor = "{IDENTITY}"\n', encoding="utf-8")
+        base = ["--workspace", str(self.ws), "--config", str(config)]
         import contextlib, io
         with contextlib.redirect_stdout(io.StringIO()) as shown:
-            self.assertEqual(main([*base, "export-git", "GAME", "--project", "--dry-run"]), 0)
+            self.assertEqual(main([*base, "export-git", "GAME", "--project", "--dry-run", "--out", str(out)]), 0)
         self.assertIn("GAME: branch main, 1 commits", shown.getvalue())
-        with contextlib.redirect_stdout(io.StringIO()) as refused:
-            self.assertEqual(main([*base, "export-git", "GAME", "--project", "--out", str(out)]), 1)
-        self.assertIn("not implemented", refused.getvalue())
         self.assertFalse(out.exists())
+        with contextlib.redirect_stdout(io.StringIO()) as written:
+            self.assertEqual(main([*base, "export-git", "GAME", "--project", "--out", str(out)]), 0)
+        self.assertIn("GAME: wrote", written.getvalue())
+        self.assertEqual(git(out / "projects" / "GAME", "rev-list", "--count", "main").strip(), "1")
 
 
 if __name__ == "__main__":

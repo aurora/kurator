@@ -68,7 +68,7 @@ def parse_identity(text: str | None) -> tuple[str, str]:
     return found.group(1).strip(), found.group(2)
 
 
-def _plain(text: str) -> str:
+def plain(text: str) -> str:
     """One line of archive text for a commit message: control characters become a question mark."""
     return re.sub(r"[\x00-\x1f\x7f]", "?", text)
 
@@ -89,7 +89,7 @@ def date_of(member: sqlite3.Row, previous: int | None) -> tuple[int, str, str]:
     return previous, "unknown (placed after the previous version)", "unknown"
 
 
-def _authorship_line(value: str, decided: bool) -> str:
+def authorship_line(value: str, decided: bool) -> str:
     if decided:
         return f"{value} (decided by the owner)"
     if value == "likely_own":
@@ -157,10 +157,10 @@ def build_history(conn: sqlite3.Connection, config: Config, workspace: Path, nam
             stamp, date_text, date_short = date_of(member, previous)
             previous = stamp
             origins = sorted({r["logical_path"] for r in conn.execute("SELECT logical_path FROM location WHERE hash=?", (member["hash"],))})
-            listed = [f"Origin: {_plain(origins[0])}"] + [f"        {_plain(o)}" for o in origins[1:MAX_ORIGINS]]
+            listed = [f"Origin: {plain(origins[0])}"] + [f"        {plain(o)}" for o in origins[1:MAX_ORIGINS]]
             if len(origins) > MAX_ORIGINS:
                 listed.append(f"        (+{len(origins) - MAX_ORIGINS} more)")
-            value = _authorship_line(member["authorship"], member["hash"] in decided)
+            value = authorship_line(member["authorship"], member["hash"] in decided)
             message = "\n".join([
                 f"{filename}: version {number} of {len(members)}", "", *listed, f"Date: {date_text}",
                 f"Authorship: {value}", f"Original-SHA256: {member['hash']}", "Generated-by: kurator", "",
@@ -195,29 +195,60 @@ def _git(target: Path, *args: str, data: bytes | None = None) -> None:
         raise ValueError(f"git {args[0]} failed: {done.stderr.decode('utf-8', 'replace').strip()[:300]}")
 
 
-def write_repository(history: History, target: Path, identity: str | None) -> None:
-    """Writes the history with `git fast-import`. The target must not exist or must be empty, and an existing
-    repository is never changed. Nothing is written if the identity is missing or there is nothing to export."""
-    name, address = parse_identity(identity)
-    if not history.branches:
-        raise ValueError(f"{history.name}: there is nothing to export.")
+def prepare_target(target: Path) -> tuple[Path, bool]:
+    """The target must not exist or must be empty: an export never changes an existing directory. Returns the
+    path and whether this call created it."""
     target = Path(target)
     if target.exists() and (not target.is_dir() or any(target.iterdir())):
         raise ValueError(f"{target} exists and is not empty. An export never changes an existing directory.")
     created = not target.exists()
     target.mkdir(parents=True, exist_ok=True)
-    stream = bytearray()
-    for branch, commits in history.branches.items():
-        for commit in commits:
-            message = commit.message.encode("utf-8")
-            who = f"{name} <{address}> {commit.timestamp} +0000".encode("utf-8")
-            stream += b"commit refs/heads/" + branch.encode() + b"\nauthor " + who + b"\ncommitter " + who + b"\n"
-            stream += b"data %d\n" % len(message) + message + b"\n"
-            stream += b"M 100644 inline " + commit.path.encode() + b"\ndata %d\n" % len(commit.content) + commit.content + b"\n\n"
+    return target, created
+
+
+def commit_stream(commit: Commit, mark: int, who: bytes, files: dict[str, bytes]) -> bytes:
+    """One commit for `git fast-import`, with exactly these files (`deleteall` first), marked so its hash can be
+    read back."""
+    message = commit.message.encode("utf-8")
+    out = bytearray(b"commit refs/heads/" + commit.branch.encode() + b"\nmark :%d\nauthor " % mark + who + b"\ncommitter " + who + b"\n")
+    out += b"data %d\n" % len(message) + message + b"\ndeleteall\n"
+    for path, content in files.items():
+        out += b"M 100644 inline " + path.encode() + b"\ndata %d\n" % len(content) + content + b"\n"
+    return bytes(out) + b"\n"
+
+
+def import_stream(target: Path, created: bool, stream: bytes) -> dict[int, str]:
+    """Initialises the repository, imports the stream and checks out `main`. Returns mark -> commit hash. On
+    failure what this call made is removed again."""
     try:
         _git(target, "init", "-q", "-b", "main")
-        _git(target, "fast-import", "--quiet", data=bytes(stream))
+        marks = target / ".git" / "kurator-marks"
+        _git(target, "fast-import", "--quiet", f"--export-marks={marks}", data=stream)
+        found = {int(line.split()[0][1:]): line.split()[1] for line in marks.read_text().splitlines()}
+        marks.unlink()
         _git(target, "reset", "--hard", "-q")
+        return found
     except Exception:
         shutil.rmtree(target) if created else shutil.rmtree(target / ".git", ignore_errors=True)
         raise
+
+
+def write_repository(history: History, target: Path, identity: str | None) -> dict[str, str]:
+    """Writes the history with `git fast-import`. The target must not exist or must be empty, and an existing
+    repository is never changed. Nothing is written if the identity is missing or there is nothing to export.
+    Returns the hash of the commit of each original content (the first branch that holds it)."""
+    name, address = parse_identity(identity)
+    if not history.branches:
+        raise ValueError(f"{history.name}: there is nothing to export.")
+    target, created = prepare_target(target)
+    stream, marked = bytearray(), {}
+    for branch, commits in history.branches.items():
+        for commit in commits:
+            who = f"{name} <{address}> {commit.timestamp} +0000".encode("utf-8")
+            marked[len(marked) + 1] = commit.digest
+            stream += commit_stream(commit, len(marked), who, {commit.path: commit.content})
+    hashes = import_stream(target, created, bytes(stream))
+    found: dict[str, str] = {}
+    for mark, digest in marked.items():
+        found.setdefault(digest, hashes[mark])
+    return found

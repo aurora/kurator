@@ -36,6 +36,7 @@ class ProjectCommit:
     number: int
     total: int
     program: str  # hash of the version of the program file
+    filename: str  # the name of the program file in the tree
     timestamp: int
     date_text: str
     date_short: str
@@ -75,7 +76,7 @@ class _Libraries:
             self.built[name] = history if history and history.branches else None
             for branch, commits in (history.branches if self.built[name] else {}).items():
                 for commit in commits:
-                    self.versions[commit.digest] = (name, branch, commit.number, commit.total)
+                    self.versions.setdefault(commit.digest, (name, branch, commit.number, commit.total))
         return self.built[name]
 
     def find(self, rel: str, digest: str) -> tuple[str, str, int, int] | None:
@@ -214,7 +215,7 @@ def build_project(conn: sqlite3.Connection, config: Config, workspace: Path, nam
             dependencies += [Dependency("standard", unit) for unit in snapshot.standard]
             dependencies += [Dependency("not found", "", "", gap) for gap in snapshot.gaps]
             commit = ProjectCommit(
-                number, len(members), member["hash"], stamp, date_text, date_short, place.path,
+                number, len(members), member["hash"], filename, stamp, date_text, date_short, place.path,
                 files, _changes(tree, files), list(snapshot.gaps), list(snapshot.standard), dependencies,
             )
             tree = files
@@ -238,9 +239,10 @@ def _dependency_summary(dependencies: list[Dependency]) -> str:
     return "; ".join(parts)
 
 
-def dependencies_text(commit: ProjectCommit) -> str:
+def dependencies_text(commit: ProjectCommit, library_commits: dict[str, dict[str, str]] | None = None) -> str:
     """The content of `DEPENDENCIES.TXT` for one commit. Everything the program used that is not a file of the
-    tree is named here, so the list stays complete for what is left out."""
+    tree is named here, so the list stays complete for what is left out. `library_commits` maps a library name
+    and the hash of one of its contents to the commit that holds it, once the libraries are written."""
     lines = [f"Dependencies of {commit.program[:12]} (version {commit.number} of {commit.total})", ""]
     groups = (
         ("library", "Own libraries (a repository of their own)"), ("third-party", "Third-party, not exported"),
@@ -250,7 +252,9 @@ def dependencies_text(commit: ProjectCommit) -> str:
         found = [d for d in commit.dependencies if d.kind == kind]
         if found:
             lines.append(title + ":")
-            lines += ["  " + "  ".join(x for x in (d.name, d.hash, d.detail) if x) for d in found]
+            for d in found:
+                held = (library_commits or {}).get(d.name, {}).get(d.hash)
+                lines.append("  " + "  ".join(x for x in (d.name, d.hash, d.detail, f"commit {held}" if held else "") if x))
             lines.append("")
     if len(lines) == 2:
         lines.append("Nothing besides the files in this tree.")

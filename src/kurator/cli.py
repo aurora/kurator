@@ -33,6 +33,7 @@ from .tidywrite import format_plan, plan_tree, write_tree
 from .restore import find_places, plan_snapshot, write_snapshot
 from .gitexport import build_history, format_dry_run, safe_filename, write_repository
 from .projecthistory import build_project, format_project
+from .projectwrite import write_projects
 from .gaps import GAP_KINDS, format_gaps, gaps_of_kind, undeclared_pascal
 from .report import write_report
 from .textcodec import Texts
@@ -233,14 +234,10 @@ def _cmd_ai(args, conn, config) -> int:
 def _cmd_export_git(args, conn, config) -> int:
     """One repository per lineage name, with one commit per version (ADR-0018)."""
     status = 0
-    if args.project and not args.dry_run:
-        print("Writing the history of a project is not implemented yet (ADR-0027). Use --dry-run to see the commits.")
-        return 1
+    if args.project:
+        return _export_projects(args, conn, config)
     for name in args.names:
         try:
-            if args.project:
-                print(format_project(build_project(conn, config, args.workspace, name)))
-                continue
             history = build_history(conn, config, args.workspace, name)
             if args.dry_run:
                 print(format_dry_run(history))
@@ -256,6 +253,34 @@ def _cmd_export_git(args, conn, config) -> int:
         for reason, count in sorted(history.skipped.items()):
             print(f"  left out: {count} versions, {reason}")
     return status
+
+
+def _export_projects(args, conn, config) -> int:
+    """Projects with their libraries (ADR-0027). All are built first, so that a library several of them use is
+    written once, and nothing is written if one of them cannot be built."""
+    built, status = [], 0
+    for name in args.names:
+        try:
+            built.append(build_project(conn, config, args.workspace, name))
+        except ValueError as error:
+            print(f"{name}: {error}")
+            status = 1
+    if args.dry_run:
+        for project in built:
+            print(format_project(project))
+        return status
+    if status or not built:
+        return 1
+    try:
+        done = write_projects(conn, config, args.workspace, built, args.out)
+    except ValueError as error:
+        print(error)
+        return 1
+    for name, place in done["projects"].items():
+        print(f"{name}: wrote {place} ({done['commits'][name]} commits)")
+    for library, place in done["libraries"].items():
+        print(f"  library {library}: {place}")
+    return 0
 
 
 def _cmd_apps(args, conn, config) -> int:
@@ -487,7 +512,7 @@ def main(argv: list[str] | None = None) -> int:
     export = commands.add_parser("export-git", help="write a git repository per lineage name, one commit per version")
     export.add_argument("names", nargs="+", metavar="NAME", help="lineage name, for example GRIDLIB")
     export.add_argument("--out", type=Path, default=Path("export"), help="directory for the repositories (must not hold them yet)")
-    export.add_argument("--project", action="store_true", help="the history of a program with what it was built from (ADR-0027); dry run only so far")
+    export.add_argument("--project", action="store_true", help="the history of a program with what it was built from (ADR-0027), below OUT/projects and OUT/libraries")
     export.add_argument("--dry-run", action="store_true", help="show the commits and what is left out, write nothing")
     export.set_defaults(handler=_cmd_export_git)
     apps = commands.add_parser("apps", help="report: where the units of each program are, and what is missing")
