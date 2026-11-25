@@ -70,7 +70,7 @@ def _plain(text: str) -> str:
     return re.sub(r"[\x00-\x1f\x7f]", "?", text)
 
 
-def _date_of(member: sqlite3.Row, previous: int | None) -> tuple[int, str, str]:
+def date_of(member: sqlite3.Row, previous: int | None) -> tuple[int, str, str]:
     """(timestamp, text for the message, short text). A date is never shown as more exact than it is."""
     date, source = member["best_date"], member["date_source"]
     if date and member["date_ok"] and source in ("file", "manual", *ESTIMATES):
@@ -94,7 +94,7 @@ def _authorship_line(value: str, decided: bool) -> str:
     return f"{value} (from notices and markings, not decided)"
 
 
-def _reason_to_skip(conn, config: Config, member: sqlite3.Row, workspace: Path) -> str | None:
+def reason_to_skip(conn, config: Config, member: sqlite3.Row, workspace: Path) -> str | None:
     if member["kind"] == "damaged":
         return "damaged"
     places = conn.execute("SELECT logical_path, default_path FROM location WHERE hash=?", (member["hash"],)).fetchall()
@@ -107,6 +107,16 @@ def _reason_to_skip(conn, config: Config, member: sqlite3.Row, workspace: Path) 
     if not blob_path(workspace, member["hash"]).is_file():
         return "original missing"
     return None
+
+
+def lineage_filename(conn: sqlite3.Connection, hashes: list[str], fallback: str) -> str:
+    """The most common name of the contents of a lineage, made safe. It names the file in the repository, since the
+    versions of one lineage were found under different names (backups, renamed copies)."""
+    marks = ",".join("?" * len(hashes))
+    row = conn.execute(
+        f"SELECT name FROM location WHERE hash IN ({marks}) GROUP BY name ORDER BY COUNT(*) DESC, name LIMIT 1", hashes
+    ).fetchone()
+    return safe_filename(row["name"] if row else fallback)
 
 
 def build_history(conn: sqlite3.Connection, config: Config, workspace: Path, name: str) -> History:
@@ -127,15 +137,10 @@ def build_history(conn: sqlite3.Connection, config: Config, workspace: Path, nam
                FROM family_member m JOIN blob b ON b.hash=m.hash WHERE m.family_id=? ORDER BY m.seq""",
             (family["id"],),
         ).fetchall()
-        marks = ",".join("?" * len(members))
-        names = conn.execute(
-            f"SELECT name FROM location WHERE hash IN ({marks}) GROUP BY name ORDER BY COUNT(*) DESC, name LIMIT 1",
-            [m["hash"] for m in members],
-        ).fetchone()
-        filename = safe_filename(names["name"] if names else name)
+        filename = lineage_filename(conn, [m["hash"] for m in members], name)
         commits, previous = [], None
         for number, member in enumerate(members, 1):
-            reason = _reason_to_skip(conn, config, member, workspace)
+            reason = reason_to_skip(conn, config, member, workspace)
             if reason:
                 history.skipped[reason] += 1
                 continue
@@ -146,7 +151,7 @@ def build_history(conn: sqlite3.Connection, config: Config, workspace: Path, nam
             except UnicodeDecodeError:
                 history.skipped[f"not valid {encoding}"] += 1
                 continue
-            stamp, date_text, date_short = _date_of(member, previous)
+            stamp, date_text, date_short = date_of(member, previous)
             previous = stamp
             origins = sorted({r["logical_path"] for r in conn.execute("SELECT logical_path FROM location WHERE hash=?", (member["hash"],))})
             listed = [f"Origin: {_plain(origins[0])}"] + [f"        {_plain(o)}" for o in origins[1:MAX_ORIGINS]]

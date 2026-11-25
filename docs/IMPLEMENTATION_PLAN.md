@@ -87,7 +87,7 @@ Generate repositories from the catalog, so they can be rebuilt at any time (ADR-
   separate script. A sample of 34 places was complete in 88% of the cases.
 - [ ] Build a restored folder with the old compiler in an emulator (not part of Kurator; the manifest is the input).
 - [ ] Support both layouts: one repository per project, or a monorepo. Decide after comparing real output.
-  ADR-0027 (accepted) defines the unit: a snapshot per program version, libraries as repositories of their own, `DEPENDENCIES.TXT` in every commit. Not implemented yet.
+  ADR-0027 (accepted) defines the unit: a snapshot per program version, libraries as repositories of their own, `DEPENDENCIES.TXT` in every commit. Step 1 is done: `kurator export-git NAME --project --dry-run` (`projecthistory.py`) lists one commit per program version with the changed files and the gaps. Checked on the real catalog for PONDS, FJORD, TILEVIEW and CLIENT1; the file list of FJORD's last version equals `restore --no-companions`. Found on the way, and settled in the code: a project tree has no companions (else it is the whole folder, 135 files for PONDS), the program lies at the root under the name of its lineage (its versions were found under other names), and the snapshot comes from the place with the fewest gaps. Still to do: `DEPENDENCIES.TXT`, libraries as repositories, writing with `fast-import`.
 - [ ] Applications reference the library version they were found with.
 - [x] Exclude sensitive content and anything damaged, and third-party code and contents without authorship.
 - [x] Mark commits with estimated dates, and do not present them as exact (ADR-0010). A year from a notice can fall
