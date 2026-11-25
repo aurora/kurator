@@ -54,7 +54,7 @@ Reference run, a 544 MB DOS-era archive: 13,035 files, 25,822 locations includin
   `[languages]` (ADR-0014). Classification of the real catalog is unchanged by default (compared on a copy).
 - [x] Text encoding per content (ADR-0022): `textcodec.py`, `[encoding]` rules, owner's choice, `kurator encodings`, re-anchoring and detaching of markings, strict git export, owner data export. Names inside archives: ADR-0023, ADR-0025.
 - [x] List decisions that differ from the proposal and have no evidence: `kurator unproven` and the review page `/unproven`, linked from the queue. On the real catalog: 14 of 28 (counted again in SQL).
-- [ ] Export and import rules and their exceptions. They hold archive text, so treat them like notes.
+- [x] Export and import rules and their exceptions: done with the owner data export (ADR-0004, ADR-0021), `note_rules` and `rule_exceptions`; the exceptions find their rule by pattern and meaning, not by id.
 - [ ] Search every content once per rules page. Fine for thousands of files; add a text index if it gets slow.
 - [ ] Classify non-source content too, as needed by M4.
 - [ ] Preview formats without support today: TGA, IFF/LBM, and possibly module music.
