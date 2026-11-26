@@ -58,7 +58,8 @@ class ProjectHistory:
 
 class _Libraries:
     """The libraries of the catalog: own units that `library_min_programs` programs use, each with the history that
-    the single-file export (ADR-0018) would write. A project refers to a version of it and does not copy it."""
+    the single-file export (ADR-0018) would write for its unit lineages. A project refers to a version of it and
+    does not copy it."""
 
     def __init__(self, conn, config: Config, workspace: Path):
         self.conn, self.config, self.workspace = conn, config, workspace
@@ -70,7 +71,7 @@ class _Libraries:
     def _history(self, name: str) -> History | None:
         if name not in self.built:
             try:
-                history = build_history(self.conn, self.config, self.workspace, name)
+                history = build_history(self.conn, self.config, self.workspace, name, units_only=True)
             except ValueError:
                 history = None
             self.built[name] = history if history and history.branches else None

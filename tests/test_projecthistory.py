@@ -151,6 +151,14 @@ class Dependencies(ProjectCase):
         self.assertEqual(list(history.libraries), ["LIB"])
         self.assertEqual([c.digest for c in history.libraries["LIB"].branches["main"]], [lib1, lib2])
 
+    def test_a_library_holds_the_lineages_of_the_unit_and_no_program_of_the_same_name(self):
+        lib1, lib2, _ = self.two_programs()
+        programs = [self.program(f"T/C{i}.RAR!/P/LIB.PAS", f"program lib; {{ {i} }}\r\n") for i in range(3)]
+        self.lineage("LIB", programs, ["1995-01-01T00:00:00"] * 3)  # longer than the unit: it would be `main`
+        library = self.build("GAME").libraries["LIB"]
+        self.assertEqual(list(library.branches), ["main"])
+        self.assertEqual([c.digest for c in library.branches["main"]], [lib1, lib2])
+
     def test_standard_units_third_party_and_what_is_not_found_are_listed(self):
         self.program("T/A.RAR!/G/GAME.PAS", "program game; uses crt, ext, gone;\r\n", uses=["CRT", "EXT", "GONE"])
         ext = self.unit("T/A.RAR!/G/EXT.PAS", "unit ext;\r\n", authorship="third_party")

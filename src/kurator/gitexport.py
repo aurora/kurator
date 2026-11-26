@@ -127,12 +127,16 @@ def lineage_filename(conn: sqlite3.Connection, config: Config, hashes: list[str]
     return safe_filename(min(rows, key=lambda r: (-r["found"], not is_source(r["name"]), r["name"]))["name"])
 
 
-def build_history(conn: sqlite3.Connection, config: Config, workspace: Path, name: str) -> History:
-    """The commits for all lineages of this name. The lineage with the most commits is `main`, the others are
-    `variant-1`, `variant-2` and so on, by size and then by lineage number. Raises ValueError if the name is
-    unknown."""
+def build_history(
+    conn: sqlite3.Connection, config: Config, workspace: Path, name: str, units_only: bool = False,
+) -> History:
+    """The commits for all lineages of this name, or with `units_only` (a library) for those that hold a unit.
+    The lineage with the most commits is `main`, the others are `variant-1`, `variant-2` and so on, by size and
+    then by lineage number. Raises ValueError if no lineage is left."""
+    units = """AND EXISTS (SELECT 1 FROM family_member m JOIN pascal_module p ON p.hash=m.hash
+                  WHERE m.family_id=family.id AND p.decl_kind='unit')""" if units_only else ""
     families = conn.execute(
-        "SELECT id FROM family WHERE UPPER(name)=UPPER(?) ORDER BY language, lineage", (name,)
+        f"SELECT id FROM family WHERE UPPER(name)=UPPER(?) {units} ORDER BY language, lineage", (name,)
     ).fetchall()
     if not families:
         raise ValueError(f"No lineage is called {name}.")
