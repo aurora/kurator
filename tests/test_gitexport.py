@@ -381,5 +381,18 @@ class Repository(Catalog):
         self.assertEqual(self.git(repo, "rev-list", "--count", "main").strip(), b"3")
 
 
+class RelativeTarget(Catalog):
+    def test_a_repository_can_be_written_below_the_current_folder(self):
+        """The default target is `export`, a relative path, and git runs inside the target."""
+        digest = self.version(self.lineage(), 0)
+        before = os.getcwd()
+        os.chdir(self._tmp.name)
+        self.addCleanup(os.chdir, before)
+        found = write_repository(self.history(), Path("export") / "GRIDLIB", IDENTITY)
+        self.assertEqual(list(found), [digest])
+        self.assertTrue((Path(self._tmp.name) / "export" / "GRIDLIB" / "GRIDLIB.PAS").is_file())
+        self.assertEqual(sorted(p.name for p in (Path("export") / "GRIDLIB").iterdir()), [".git", "GRIDLIB.PAS"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -232,7 +232,8 @@ def import_stream(target: Path, created: bool, stream: bytes) -> dict[int, str]:
     try:
         _git(target, "init", "-q", "-b", "main")
         marks = target / ".git" / "kurator-marks"
-        _git(target, "fast-import", "--quiet", f"--export-marks={marks}", data=stream)
+        inside = marks.relative_to(target)  # git runs inside the target, which may be given as a relative path
+        _git(target, "fast-import", "--quiet", f"--export-marks={inside}", data=stream)
         found = {int(line.split()[0][1:]): line.split()[1] for line in marks.read_text().splitlines()}
         marks.unlink()
         _git(target, "reset", "--hard", "-q")
