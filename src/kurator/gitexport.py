@@ -16,6 +16,7 @@ from pathlib import Path
 
 from .classify import ESTIMATES
 from .config import Config
+from .filetypes import extension_of
 from .scan import blob_path
 from .textcodec import DEFAULT_ENCODING, decode, encoding_of
 
@@ -112,14 +113,18 @@ def reason_to_skip(conn, config: Config, member: sqlite3.Row, workspace: Path) -
     return None
 
 
-def lineage_filename(conn: sqlite3.Connection, hashes: list[str], fallback: str) -> str:
+def lineage_filename(conn: sqlite3.Connection, config: Config, hashes: list[str], fallback: str) -> str:
     """The most common name of the contents of a lineage, made safe. It names the file in the repository, since the
-    versions of one lineage were found under different names (backups, renamed copies)."""
+    versions of one lineage were found under different names (backups, renamed copies). Of names that are equally
+    common, one of a source file wins, so that `X.PAS` is not named after its backup `X.BAK`."""
     marks = ",".join("?" * len(hashes))
-    row = conn.execute(
-        f"SELECT name FROM location WHERE hash IN ({marks}) GROUP BY name ORDER BY COUNT(*) DESC, name LIMIT 1", hashes
-    ).fetchone()
-    return safe_filename(row["name"] if row else fallback)
+    rows = conn.execute(
+        f"SELECT name, COUNT(*) AS found FROM location WHERE hash IN ({marks}) GROUP BY name", hashes
+    ).fetchall()
+    if not rows:
+        return safe_filename(fallback)
+    is_source = lambda name: config.types.of(extension_of(name))[0] == "source"
+    return safe_filename(min(rows, key=lambda r: (-r["found"], not is_source(r["name"]), r["name"]))["name"])
 
 
 def build_history(conn: sqlite3.Connection, config: Config, workspace: Path, name: str) -> History:
@@ -140,7 +145,7 @@ def build_history(conn: sqlite3.Connection, config: Config, workspace: Path, nam
                FROM family_member m JOIN blob b ON b.hash=m.hash WHERE m.family_id=? ORDER BY m.seq""",
             (family["id"],),
         ).fetchall()
-        filename = lineage_filename(conn, [m["hash"] for m in members], name)
+        filename = lineage_filename(conn, config, [m["hash"] for m in members], name)
         commits, previous = [], None
         for number, member in enumerate(members, 1):
             reason = reason_to_skip(conn, config, member, workspace)

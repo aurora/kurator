@@ -185,7 +185,7 @@ def build_project(conn: sqlite3.Connection, config: Config, workspace: Path, nam
             (family["id"],),
         ).fetchall()
         commits, previous, tree = [], None, {}
-        filename = lineage_filename(conn, [m["hash"] for m in members], name)
+        filename = lineage_filename(conn, config, [m["hash"] for m in members], name)
         for number, member in enumerate(members, 1):
             why = exported.reason(member["hash"])
             if why:

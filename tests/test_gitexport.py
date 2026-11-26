@@ -162,6 +162,16 @@ class Selection(Catalog):
         self.version(family, 1, paths=("T/b/<NEW>.PAS", "T/c/<NEW>.PAS"))
         self.assertEqual({c.path for c in self.commits()}, {"_NEW_.PAS"})
 
+    def test_a_source_name_wins_over_a_backup_name_found_as_often(self):
+        family = self.lineage()
+        self.version(family, 0, paths=("T/LIB/GRIDLIB.BAK", "T/LIB/GRIDLIB.PAS"))
+        self.assertEqual(self.commits()[0].path, "GRIDLIB.PAS")
+
+    def test_a_backup_name_that_is_more_common_stays(self):
+        family = self.lineage()
+        self.version(family, 0, paths=("T/A/GRIDLIB.BAK", "T/B/GRIDLIB.BAK", "T/C/GRIDLIB.PAS"))
+        self.assertEqual(self.commits()[0].path, "GRIDLIB.BAK")
+
     def test_the_content_is_the_converted_text(self):
         self.version(self.lineage(), 0, data="Größe\r\n".encode("cp437") + b"\x1a")
         self.assertEqual(self.commits()[0].content, "Größe\n".encode("utf-8"))
