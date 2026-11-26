@@ -1,6 +1,6 @@
 # ADR-0027 — Git export of projects: a snapshot per program version, libraries as repositories of their own
 
-- Status: Accepted
+- Status: Accepted; programs without a header amended by ADR-0028
 - Date: 2026-11-25
 - Deciders: Harald Lapp (owner)
 

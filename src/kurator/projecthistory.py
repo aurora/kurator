@@ -46,6 +46,7 @@ class ProjectCommit:
     gaps: list[str] = field(default_factory=list)
     standard: list[str] = field(default_factory=list)
     dependencies: list[Dependency] = field(default_factory=list)
+    headerless: bool = False  # the version has no `program` line (ADR-0028)
 
 
 @dataclass
@@ -90,7 +91,7 @@ class _Libraries:
 
 def _program_lineages(conn: sqlite3.Connection, name: str) -> list[sqlite3.Row]:
     """The lineages of this name whose newest file is a program, like `find_places` counts a program: it declares
-    a program or library, or it declares nothing and has a uses clause."""
+    a program or library, or it declares nothing and has a uses clause (ADR-0028)."""
     return conn.execute(
         """SELECT f.id FROM family f
            JOIN family_member m ON m.family_id=f.id
@@ -101,6 +102,12 @@ def _program_lineages(conn: sqlite3.Connection, name: str) -> list[sqlite3.Row]:
            ORDER BY f.language, f.lineage""",
         (name,),
     ).fetchall()
+
+
+def _is_headerless(conn: sqlite3.Connection, digest: str) -> bool:
+    """True if this version is taken as a program although it declares nothing (ADR-0028)."""
+    row = conn.execute("SELECT decl_kind FROM pascal_module WHERE hash=?", (digest,)).fetchone()
+    return row is not None and row["decl_kind"] is None
 
 
 def _snapshot_of(conn, config: Config, workspace: Path, member: sqlite3.Row) -> tuple[Place, Snapshot] | None:
@@ -222,6 +229,7 @@ def build_project(conn: sqlite3.Connection, config: Config, workspace: Path, nam
             commit = ProjectCommit(
                 number, len(members), member["hash"], filename, stamp, date_text, date_short, place.path,
                 files, _changes(tree, files), list(snapshot.gaps), list(snapshot.standard), dependencies,
+                _is_headerless(conn, member["hash"]),
             )
             tree = files
             commits.append(commit)
@@ -272,9 +280,10 @@ def format_project(history: ProjectHistory) -> str:
         lines.append(f"{history.name}: branch {branch}, {len(commits)} commits")
         for commit in commits:
             gaps = f", {len(commit.gaps)} gaps" if commit.gaps else ""
+            header = ", no header" if commit.headerless else ""
             lines.append(
                 f"  version {commit.number}/{commit.total}  {commit.date_short}  {len(commit.tree)} files, "
-                f"{len(commit.changes)} changed{gaps}  (snapshot at {commit.place})"
+                f"{len(commit.changes)} changed{gaps}{header}  (snapshot at {commit.place})"
             )
             if commit.dependencies:
                 lines.append("      depends on: " + _dependency_summary(commit.dependencies))

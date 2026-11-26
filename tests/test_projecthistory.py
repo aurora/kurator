@@ -231,10 +231,34 @@ class LeftOut(ProjectCase):
 
 
 class Headerless(ProjectCase):
+    MARK = "Header: none (taken as a program because it has a uses clause)"
+
+    def two_versions(self):
+        """The first version has no `program` line, the second has one."""
+        p1 = self.headerless("T/A.RAR!/G/GAME.PAS", "uses crt; begin end.\r\n", uses=["CRT"])
+        p2 = self.program("T/B.RAR!/G/GAME.PAS", "program game; uses crt; begin end.\r\n", uses=["CRT"])
+        self.lineage("GAME", [p1, p2], ["1995-01-01T00:00:00", "1995-02-01T00:00:00"])
+
     def headerless(self, path, text, **kwargs):
         digest = self.content(path, text, decl="program", **kwargs)
         self.conn.execute("UPDATE pascal_module SET decl_kind=NULL WHERE hash=?", (digest,))
         return digest
+
+    def test_a_version_without_a_header_is_marked_in_the_dry_run(self):
+        self.two_versions()
+        first, second = self.main()
+        self.assertEqual((first.headerless, second.headerless), (True, False))
+        lines = [line for line in format_project(self.build()).splitlines() if line.startswith("  version ")]
+        self.assertIn("no header", lines[0])
+        self.assertNotIn("no header", lines[1])
+
+    def test_the_commit_message_says_so_in_a_line_of_its_own(self):
+        self.two_versions()
+        out = Path(self._tmp.name) / "out"
+        config = Config(export_author=IDENTITY)
+        repo = write_projects(self.conn, config, self.ws, [self.build()], out)["projects"]["GAME"]
+        self.assertIn(self.MARK, git(repo, "log", "-1", "--format=%B", "main~1").splitlines())
+        self.assertNotIn("Header:", git(repo, "log", "-1", "--format=%B", "main"))
 
     def test_a_lineage_is_a_project_only_if_its_newest_file_is_a_program(self):
         old = self.headerless("T/A.RAR!/G/LIB.PAS", "uses crt; { once }\r\n", uses=["CRT"])

@@ -45,9 +45,10 @@ def _message(conn: sqlite3.Connection, commit: ProjectCommit) -> str:
     changed = [f"  {how:<7} {plain(path)}" for how, path in commit.changes[:SHOWN_FILES]]
     if len(commit.changes) > SHOWN_FILES:
         changed.append(f"  (+{len(commit.changes) - SHOWN_FILES} more)")
+    header = ["Header: none (taken as a program because it has a uses clause)"] if commit.headerless else []
     lines = [
         f"{commit.filename}: version {commit.number} of {commit.total}", "", *listed, f"Date: {commit.date_text}",
-        f"Authorship: {authorship_line(row['authorship'], decided)}", f"Original-SHA256: {commit.program}",
+        f"Authorship: {authorship_line(row['authorship'], decided)}", *header, f"Original-SHA256: {commit.program}",
         f"Snapshot: {plain(commit.place)}", "", "Files changed:", *(changed or ["  (none)"]), "", "Generated-by: kurator", "",
     ]
     return "\n".join(lines)

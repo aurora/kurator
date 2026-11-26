@@ -33,7 +33,8 @@ Template: Status · Context · Decision · Consequences · Alternatives · Relat
 | [0024](0024-third-party-packages-are-allowed-inside-the-distrobox.md) | Third-party packages are allowed, installed only by the setup script into the distrobox | Accepted |
 | [0025](0025-raw-name-bytes-come-from-a-listing-under-two-encodings.md) | Raw name bytes come from a listing under two encodings | Accepted |
 | [0026](0026-chardet-proposes-encodings-for-texts-and-never-decides.md) | chardet proposes encodings for texts and never decides | Accepted |
-| [0027](0027-git-export-of-projects-snapshots-per-program-version-libraries-apart.md) | Git export of projects: a snapshot per program version, libraries as repositories of their own | Accepted |
+| [0027](0027-git-export-of-projects-snapshots-per-program-version-libraries-apart.md) | Git export of projects: a snapshot per program version, libraries as repositories of their own | Accepted; programs without a header amended by ADR-0028 |
+| [0028](0028-programs-without-a-header-are-exported-as-projects-and-marked.md) | Programs without a header are exported as projects, and marked | Accepted |
 
 ## Numbering
 
