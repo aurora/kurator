@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .config import Config
 from .dating import estimate_year, marked_year
-from .db import DERIVED_TABLES
+from .db import DERIVED_TABLES, classify_done
 from .decisions import apply_decisions
 from .filetypes import KINDS, extension_of as _ext
 from .pascal import looks_like_pascal, parse_pascal
@@ -448,4 +448,5 @@ def classify(conn: sqlite3.Connection, workspace: Path, config: Config, log=prin
     log(f"  {_propagate_authorship(conn)} files next to own code marked as likely own")
     log(f"  {build_families(conn, workspace)} lineage groups built")
     log(f"  {_spread_family_authorship(conn)} more versions assigned through their family")
+    classify_done(conn)
     conn.commit()

@@ -221,6 +221,8 @@ CREATE TABLE IF NOT EXISTS family_member (
     date_source TEXT NOT NULL       -- manual, marked and notice (year only), file, none
 );
 CREATE INDEX IF NOT EXISTS family_member_hash ON family_member(hash);
+-- A row says that the catalog was upgraded and derived data waits for `kurator classify`.
+CREATE TABLE IF NOT EXISTS needs_classify (id INTEGER PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS text_year (
     hash TEXT PRIMARY KEY,
     year INTEGER NOT NULL,
@@ -230,6 +232,56 @@ CREATE TABLE IF NOT EXISTS text_year (
 
 DERIVED_TABLES = ("location", "pascal_module", "mark", "text_year", "family_member", "family")
 
+# Columns that came after the first version of a table, in the order of the schema, because classify inserts by
+# position. An upgrade adds them and removes nothing: derived data is only replaced by `kurator classify`.
+ADDED_COLUMNS = (
+    ("blob", "proposal", "TEXT"),
+    ("blob", "encoding", "TEXT"),
+    ("blob", "encoding_basis", "TEXT"),
+    ("location", "default_path", "TEXT"),
+    ("location", "names_encoding", "TEXT"),
+    ("location", "name_raw", "BLOB"),
+    ("family_member", "date_source", "TEXT NOT NULL DEFAULT 'none'"),
+    ("occurrence", "raw", "BLOB"),
+    ("archive_member", "raw", "BLOB"),
+    ("annotation", "encoding", "TEXT NOT NULL DEFAULT 'cp437'"),
+)
+FILLED_BY_CLASSIFY = ("blob", "location", "family_member")
+CLASSIFY_NEEDED = (
+    "This catalog was written by an earlier version of Kurator. Nothing was removed, but derived data such as "
+    "dates and names is incomplete until you run `kurator classify`."
+)
+
+
+def _missing_columns(conn: sqlite3.Connection) -> list[tuple[str, str, str]]:
+    present = {}
+    for table, _, _ in ADDED_COLUMNS:
+        if table not in present:
+            present[table] = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+    return [(t, c, d) for t, c, d in ADDED_COLUMNS if c not in present[t]]
+
+
+def _upgrade(conn: sqlite3.Connection) -> None:
+    if not _missing_columns(conn):
+        return  # the usual case, without taking the write lock
+    conn.execute("BEGIN IMMEDIATE")  # so that no other connection adds the same columns, or misses the note
+    missing = _missing_columns(conn)
+    for table, column, definition in missing:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+    outdated = any(table in FILLED_BY_CLASSIFY for table, _, _ in missing)
+    if outdated and conn.execute("SELECT 1 FROM blob UNION ALL SELECT 1 FROM location LIMIT 1").fetchone():
+        conn.execute("INSERT OR IGNORE INTO needs_classify(id) VALUES (1)")
+    conn.commit()
+
+
+def needs_classify(conn: sqlite3.Connection) -> bool:
+    """True after an upgrade of a catalog with content, until classify has run (`classify_done`)."""
+    return conn.execute("SELECT 1 FROM needs_classify").fetchone() is not None
+
+
+def classify_done(conn: sqlite3.Connection) -> None:
+    conn.execute("DELETE FROM needs_classify")
+
 
 def connect(workspace: Path) -> sqlite3.Connection:
     workspace.mkdir(parents=True, exist_ok=True)
@@ -237,24 +289,6 @@ def connect(workspace: Path) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
-    # location is derived, so a schema change may simply recreate it.
-    columns = [row["name"] for row in conn.execute("PRAGMA table_info(location)")]
-    if columns and "name_raw" not in columns:
-        conn.execute("DROP TABLE location")
-    # The same goes for the lineages. Until the next classify, the review lists are empty.
-    columns = [row["name"] for row in conn.execute("PRAGMA table_info(family_member)")]
-    if columns and "date_source" not in columns:
-        conn.execute("DROP TABLE family_member")
-        conn.execute("DELETE FROM family")
     conn.executescript(SCHEMA)
-    for table, column, definition in (
-        ("blob", "proposal", "TEXT"),
-        ("blob", "encoding", "TEXT"),
-        ("blob", "encoding_basis", "TEXT"),
-        ("occurrence", "raw", "BLOB"),
-        ("archive_member", "raw", "BLOB"),
-        ("annotation", "encoding", "TEXT NOT NULL DEFAULT 'cp437'"),
-    ):
-        if column not in [row["name"] for row in conn.execute(f"PRAGMA table_info({table})")]:
-            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+    _upgrade(conn)
     return conn

@@ -204,6 +204,7 @@ Optional and only for what rules cannot settle (ADR-0009).
 
 ## Known defects
 
+- Fixed: opening a catalog of an earlier version dropped the places and lineages without a word, so a catalog looked empty until `classify` ran (it happened to the first archive's catalog). An upgrade now only adds columns, keeps every row, and the command line and the review pages say that `classify` is needed until it has run.
 - Date of damaged files: `PICT9.PIC` and `DRILL.EXE` can show the extraction date instead of the original.
   They do not count as versions, so history is unaffected.
 - Dates can differ by one hour between a direct file and its archived copy, due to time zones. Treat

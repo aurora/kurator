@@ -13,7 +13,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 from .config import Config
-from .db import connect
+from .db import CLASSIFY_NEEDED, connect, needs_classify
 from .review_ai import AiPages
 from .review_blob import BlobPages
 from .review_browse import BrowsePages
@@ -78,6 +78,7 @@ class App(
         conn = connect(workspace)
         try:
             self.usage = unit_usage(conn)
+            self.outdated = needs_classify(conn)  # the server looks again before each page
         finally:
             conn.close()
 
@@ -96,6 +97,7 @@ class App(
     _hash = staticmethod(valid_hash)
 
     def layout(self, title: str, body: str) -> str:
+        notice = f'<div class="flash">{e(CLASSIFY_NEEDED).replace("`kurator classify`", "<code>kurator classify</code>")}</div>'
         return (
             '<!doctype html><html lang="en"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width, initial-scale=1">'
@@ -103,7 +105,7 @@ class App(
             '<script src="/static/app.js" defer></script></head><body>'
             '<header class="top"><strong>Kurator</strong><nav><a href="/">Review</a>'
             '<a href="/browse">Files</a><a href="/rules">Rules</a><a href="/ai">AI</a><a href="/packages">Packages</a><a href="/tidy">Tidy</a><a href="/damaged">Damaged</a></nav></header>'
-            f'<main>{body}</main></body></html>'
+            f'<main>{notice if self.outdated else ""}{body}</main></body></html>'
         )
 
 

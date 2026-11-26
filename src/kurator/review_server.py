@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
-from .db import connect
+from .db import connect, needs_classify
 from .preview import image_type, is_pcx, pcx_to_png
 from .scan import blob_path
 from .webbase import BadRequest, valid_hash
@@ -107,6 +107,7 @@ def make_handler(app, port_holder: list[int]):
             try:
                 if parts.path == "/raw":
                     return self._raw(query)
+                app.outdated = needs_classify(conn)
                 page = pages.get(parts.path)
                 if page is None:
                     return self._error(404, "Not found.")

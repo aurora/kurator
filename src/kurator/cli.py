@@ -13,7 +13,7 @@ from .packages import credit_first
 from .aisuggest import derive_value, estimate_cost, format_estimate, open_suggestions, planned, run_suggestions, unasked
 from .classify import classify
 from .config import load_config
-from .db import connect
+from .db import CLASSIFY_NEEDED, connect, needs_classify
 from .decisions import unproven_decisions
 from .webbase import LABELS
 from .ownerdata import export_decisions, import_decisions
@@ -569,6 +569,8 @@ def main(argv: list[str] | None = None) -> int:
         return stopped
     conn = connect(args.workspace)
     try:
+        if args.command != "classify" and needs_classify(conn):
+            print(f"Note: {CLASSIFY_NEEDED}", file=sys.stderr)
         return args.handler(args, conn, config)
     finally:
         conn.close()
