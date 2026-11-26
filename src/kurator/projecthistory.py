@@ -89,11 +89,15 @@ class _Libraries:
 
 
 def _program_lineages(conn: sqlite3.Connection, name: str) -> list[sqlite3.Row]:
-    """The lineages of this name whose newest file is a program, like `find_places` counts a program."""
+    """The lineages of this name whose newest file is a program, like `find_places` counts a program: it declares
+    a program or library, or it declares nothing and has a uses clause."""
     return conn.execute(
-        """SELECT f.id FROM family f WHERE UPPER(f.name)=UPPER(?) AND EXISTS (
-             SELECT 1 FROM family_member m JOIN pascal_module p ON p.hash=m.hash
-             WHERE m.family_id=f.id AND (p.decl_kind IN ('program','library') OR (p.decl_kind IS NULL AND p.uses<>'[]')))
+        """SELECT f.id FROM family f
+           JOIN family_member m ON m.family_id=f.id
+             AND m.seq=(SELECT MAX(seq) FROM family_member WHERE family_id=f.id)
+           JOIN pascal_module p ON p.hash=m.hash
+           WHERE UPPER(f.name)=UPPER(?)
+             AND (p.decl_kind IN ('program','library') OR (p.decl_kind IS NULL AND p.uses<>'[]'))
            ORDER BY f.language, f.lineage""",
         (name,),
     ).fetchall()

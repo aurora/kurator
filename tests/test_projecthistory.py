@@ -230,6 +230,20 @@ class LeftOut(ProjectCase):
             self.build("NOPE")
 
 
+class Headerless(ProjectCase):
+    def headerless(self, path, text, **kwargs):
+        digest = self.content(path, text, decl="program", **kwargs)
+        self.conn.execute("UPDATE pascal_module SET decl_kind=NULL WHERE hash=?", (digest,))
+        return digest
+
+    def test_a_lineage_is_a_project_only_if_its_newest_file_is_a_program(self):
+        old = self.headerless("T/A.RAR!/G/LIB.PAS", "uses crt; { once }\r\n", uses=["CRT"])
+        new = self.unit("T/B.RAR!/G/LIB.PAS", "unit lib;\r\n")
+        self.lineage("LIB", [old, new], ["1995-01-01T00:00:00", "1995-02-01T00:00:00"])
+        with self.assertRaises(ValueError):
+            self.build("LIB")
+
+
 class Branches(ProjectCase):
     def test_the_longest_lineage_is_main_and_the_others_are_variants(self):
         a = self.program("T/A.RAR!/G/GAME.PAS", "program game; { a }\r\n")
