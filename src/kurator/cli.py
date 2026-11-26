@@ -269,7 +269,13 @@ def _export_projects(args, conn, config) -> int:
         for project in built:
             print(format_project(project))
         return status
-    if status or not built:
+    if status:
+        return 1
+    for project in [p for p in built if not p.branches]:
+        reasons = ", ".join(f"{len(h)} {why}" for why, h in sorted(project.skipped.items()))
+        print(f"{project.name}: nothing to export ({reasons})")
+    built = [p for p in built if p.branches]
+    if not built:
         return 1
     try:
         done = write_projects(conn, config, args.workspace, built, args.out)

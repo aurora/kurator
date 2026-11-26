@@ -355,6 +355,23 @@ class Command(ProjectCase):
         self.assertIn("GAME: wrote", written.getvalue())
         self.assertEqual(git(out / "projects" / "GAME", "rev-list", "--count", "main").strip(), "1")
 
+    def test_a_project_with_nothing_to_export_does_not_stop_the_others(self):
+        p = self.program("T/A.RAR!/GAME/GAME.PAS", "program game;\r\n")
+        self.lineage("GAME", [p], ["1995-01-01T00:00:00"])
+        f = self.program("T/B.RAR!/F/FOREIGN.PAS", "program foreign;\r\n", authorship="third_party")
+        self.lineage("FOREIGN", [f], ["1995-01-01T00:00:00"])
+        self.conn.commit()
+        out = Path(self._tmp.name) / "out"
+        config = Path(self._tmp.name) / "kurator.toml"
+        config.write_text(f'[export]\nauthor = "{IDENTITY}"\n', encoding="utf-8")
+        import contextlib, io
+        with contextlib.redirect_stdout(io.StringIO()) as shown:
+            status = main(["--workspace", str(self.ws), "--config", str(config),
+                           "export-git", "FOREIGN", "GAME", "--project", "--out", str(out)])
+        self.assertEqual(status, 0)
+        self.assertIn("FOREIGN: nothing to export", shown.getvalue())
+        self.assertEqual(sorted(p.name for p in (out / "projects").iterdir()), ["GAME"])
+
 
 if __name__ == "__main__":
     unittest.main()
