@@ -11,7 +11,8 @@ from urllib.parse import urlencode
 from .annotations import annotations_of
 from .decisions import AUTHORSHIP_VALUES
 from .review_parts import (
-    DECISION_KEYS, STATES, TODO_STATES, chip, decide_form, family_url, split_pane, state_chip, version_date,
+    DECISION_KEYS, STATES, TODO_STATES, chip, decide_form, decision_button, family_state_cell, family_url, split_pane,
+    version_date,
     when_links,
 )
 from .review_queries import family_of, family_rows, members_of
@@ -82,11 +83,13 @@ class LineagePages:
         body.append(year_bar(lambda year: url({"from": year, "to": year, "when": "", "page": ""}), per_year, chosen))
         lines = []
         for row in visible:
-            buttons = "".join(decide_form(row["rep"], v, back) + " " for v in AUTHORSHIP_VALUES)
+            buttons = "".join(
+                decide_form(row["rep"], v, back, current=row["verdict"] == v) + " " for v in AUTHORSHIP_VALUES
+            )
             lineage = f' <span class="muted">lineage {row["lineage"]}</span>' if row["lineage"] > 1 else ""
             lines.append(
                 f'<tr data-preview="{row["rep"]}"><td><a href="{family_url(row["rep"])}">{e(row["name"])}</a>{lineage}</td>'
-                f'<td class="wide-only">{e(row["language"] or "–")}</td><td>{state_chip(row["state"])}</td>'
+                f'<td class="wide-only">{e(row["language"] or "–")}</td><td>{family_state_cell(row)}</td>'
                 f'<td class="num">{row["versions"]}</td><td class="num">{row["users"] or "–"}</td>'
                 f'<td class="mono nowrap">{period_text(row["first_year"], row["last_year"], row["estimated"] > 0)}</td>'
                 f'<td class="acts">{buttons}</td></tr>'
@@ -138,14 +141,17 @@ class LineagePages:
         title = family["name"] + (f' · lineage {family["lineage"]}' if family["lineage"] > 1 else "")
         body = [self._flash(conn, query)]
         body.append(
-            f'<h1>{e(title)}</h1><p>{state_chip(this["state"])} <span class="muted">'
+            f'<h1>{e(title)}</h1><p>{family_state_cell(this)} <span class="muted">'
             f'{e(family["language"] or "–")}, {len(members)} versions, '
             f'{period_text(this["first_year"], this["last_year"], this["estimated"] > 0)}, used by {this["users"]} source files</span></p>'
         )
         decided = {m["decision"] for m in members}
         note = next((m["note"] for m in members if m["note"]), "")
         buttons = "".join(
-            f'<button class="{v} big" name="value" value="{v}" data-key="{DECISION_KEYS[v]}">{e(LABELS[v])}<kbd>{DECISION_KEYS[v]}</kbd></button>'
+            decision_button(
+                v, this["verdict"] == v, f' name="value" value="{v}" data-key="{DECISION_KEYS[v]}"', True,
+                f"<kbd>{DECISION_KEYS[v]}</kbd>",
+            )
             for v in AUTHORSHIP_VALUES
         )
         undo = (
@@ -186,7 +192,10 @@ class LineagePages:
                 f' <button>Set</button></form>'
             )
             verdict = chip(member["decision"]) + " ✓" if member["decision"] else chip(member["proposal"])
-            override = "".join(decide_form(digest, v, back, scope="version") + " " for v in AUTHORSHIP_VALUES)
+            override = "".join(
+                decide_form(digest, v, back, scope="version", current=member["decision"] == v) + " "
+                for v in AUTHORSHIP_VALUES
+            )
             clear = (
                 f'<form class="inline" method="post" action="/decide"><input type="hidden" name="h" value="{digest}">'
                 f'<input type="hidden" name="scope" value="version"><input type="hidden" name="value" value="clear">'

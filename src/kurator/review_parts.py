@@ -26,6 +26,29 @@ def state_chip(state: str) -> str:
     return f'<span class="chip {state}">{e(STATES[state])}</span>'
 
 
+def family_state_cell(row: dict) -> str:
+    """The state of a lineage and, once something is decided, as what."""
+    verdict = row["verdict"]
+    if verdict == "mixed":
+        return '<span class="chip decided">Decided: mixed</span>'
+    if verdict:
+        return f'<span class="chip decided {verdict}">Decided: {e(LABELS[verdict])}</span>'
+    if not row["decided"]:
+        return state_chip(row["state"])
+    values = ", ".join(LABELS[value] for value in row["decided_as"])
+    return (
+        f'{state_chip(row["state"])} <span class="muted">{row["decided"]} of {row["versions"]} decided '
+        f'({e(values)})</span>'
+    )
+
+
+def decision_button(value: str, current: bool, attributes: str = "", big: bool = False, hint: str = "") -> str:
+    """A button for one authorship value. The one that holds the current decision is filled and says so."""
+    classes = " ".join(c for c in (value, "big" if big else "", "current" if current else "") if c)
+    mark = ' aria-current="true"' if current else ""
+    return f'<button class="{classes}"{attributes}{mark}>{e(LABELS[value])}{hint}</button>'
+
+
 def date_text(value: str | None) -> str:
     return value[:10] if value else "–"
 
@@ -69,15 +92,14 @@ def family_url(digest: str) -> str:
     return f"/family?h={digest}"
 
 
-def decide_form(digest: str, value: str, back: str, scope="family", big=False, keyed=False) -> str:
+def decide_form(digest: str, value: str, back: str, scope="family", big=False, keyed=False, current=False) -> str:
     key = f' data-key="{DECISION_KEYS[value]}"' if keyed else ""
     hint = f"<kbd>{DECISION_KEYS[value]}</kbd>" if keyed else ""
-    size = " big" if big else ""
     return (
         f'<form class="inline" method="post" action="/decide">'
         f'<input type="hidden" name="h" value="{digest}"><input type="hidden" name="scope" value="{scope}">'
         f'<input type="hidden" name="value" value="{value}"><input type="hidden" name="back" value="{e(back)}">'
-        f'<button class="{value}{size}"{key}>{e(LABELS[value])}{hint}</button></form>'
+        f'{decision_button(value, current, key, big, hint)}</form>'
     )
 
 

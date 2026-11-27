@@ -30,6 +30,7 @@ def family_rows(conn: sqlite3.Connection, usage: Counter) -> list[dict]:
     for row in rows:
         item = dict(row)
         item["state"] = family_state(item)
+        item["verdict"], item["decided_as"] = family_verdict(item)
         item["first_year"] = year_of(item["first_date"])
         item["last_year"] = year_of(item["last_date"])
         item["users"] = usage.get(item["name"], 0)
@@ -56,6 +57,15 @@ def family_state(row: dict) -> str:
     if row["third"]:
         return "third"
     return "unknown"
+
+
+def family_verdict(row: dict) -> tuple[str | None, tuple[str, ...]]:
+    """(how the lineage as a whole was decided, the values decided so far). The first is a value if every version
+    was decided alike, "mixed" if every version was decided but not alike, and None while a version is open."""
+    values = tuple(sorted(row["decisions"].split(","))) if row["decisions"] else ()
+    if row["decided"] < row["versions"]:
+        return None, values
+    return (values[0] if len(values) == 1 else "mixed"), values
 
 
 def unit_usage(conn: sqlite3.Connection) -> Counter:

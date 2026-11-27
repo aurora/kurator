@@ -2,6 +2,7 @@ import hashlib
 import http.client
 import json
 import os
+import re
 import struct
 import sys
 import tempfile
@@ -194,7 +195,53 @@ class ReviewCase(unittest.TestCase):
         self.request("POST", "/decide", {"h": first, "scope": "family", "value": "group", "back": "/"})
         self.assertEqual(self.authorship(first)["authorship"], "group")
         self.assertEqual(self.authorship(second)["authorship"], "group")
-        self.assertIn('class="chip decided">Decided', self.get("/?tab=decided"))
+        self.assertIn("Decided: Shared", self.get("/?tab=decided"))
+
+    def lib_row(self, tab):
+        rows = [r for r in self.get(f"/?tab={tab}").split("<tr") if ">LIB</a>" in r]
+        self.assertEqual(len(rows), 1)
+        return rows[0]
+
+    def current(self, html):
+        """The values of the decision buttons that are marked as the current decision."""
+        return [m.group(1) for m in re.finditer(r'<button class="(\w+)[^"]*"[^>]*aria-current="true"', html)]
+
+    def decide_one(self, name, scope, value):
+        self.request("POST", "/decide", {"h": self.hash_of(name), "scope": scope, "value": value, "back": "/"})
+
+    def test_the_queue_shows_how_a_lineage_was_decided_and_marks_that_button(self):
+        self.assertEqual(self.current(self.lib_row("all")), [])
+        self.decide_one("A/LIB.PAS", "family", "group")
+        row = self.lib_row("decided")
+        self.assertIn('<span class="chip decided group">Decided: Shared</span>', row)
+        self.assertEqual(self.current(row), ["group"])
+        self.decide_one("A/LIB.PAS", "family", "third_party")  # it can still be changed
+        self.assertEqual(self.current(self.lib_row("decided")), ["third_party"])
+
+    def test_versions_decided_differently_are_mixed_and_no_button_is_marked(self):
+        self.decide_one("A/LIB.PAS", "version", "own")
+        self.decide_one("B/LIB.PAS", "version", "third_party")
+        row = self.lib_row("decided")
+        self.assertIn("Decided: mixed", row)
+        self.assertEqual(self.current(row), [])
+
+    def test_a_lineage_decided_in_part_says_how_far_and_as_what(self):
+        self.decide_one("A/LIB.PAS", "version", "group")
+        row = self.lib_row("all")
+        self.assertIn("1 of 2 decided (Shared)", row)
+        self.assertEqual(self.current(row), [])
+
+    def test_the_lineage_page_marks_the_decision_of_the_lineage_and_of_each_version(self):
+        url = f"/family?h={self.hash_of('A/LIB.PAS')}"
+        self.assertEqual(self.current(self.get(url)), [])
+        self.decide_one("A/LIB.PAS", "version", "group")
+        page = self.get(url)
+        self.assertEqual(self.current(page), ["group"])  # that one version only
+        self.assertIn("1 of 2 decided (Shared)", page)
+        self.decide_one("B/LIB.PAS", "version", "group")
+        page = self.get(url)
+        self.assertEqual(self.current(page), ["group", "group", "group"])  # the lineage and both versions
+        self.assertIn("Decided: Shared", page)
 
     def test_split_and_merge_and_persist(self):
         first, second = self.hash_of("A/LIB.PAS"), self.hash_of("B/LIB.PAS")
