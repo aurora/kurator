@@ -243,6 +243,53 @@ class ReviewCase(unittest.TestCase):
         self.assertEqual(self.current(page), ["group", "group", "group"])  # the lineage and both versions
         self.assertIn("Decided: Shared", page)
 
+    def project(self, what, name="", path="D/NOHINT.PAS"):
+        return self.request("POST", "/project", {"h": self.hash_of(path), "what": what, "name": name})
+
+    def test_a_program_lineage_can_be_named_excluded_and_taken_back(self):
+        url = f"/family?h={self.hash_of('D/NOHINT.PAS')}"
+        page = self.get(url)
+        self.assertIn('action="/project"', page)
+        self.assertIn("Exported under its lineage name", page)
+        self.assertNotIn('value="clear">Take back', page)
+
+        response, _ = self.project("name", "My <b>Tool")
+        self.assertEqual((response.status, response.getheader("Location")), (303, url))
+        page = self.get(url)
+        self.assertIn("Named by you", page)
+        self.assertIn("My &lt;b&gt;Tool", page)
+        self.assertNotIn("<b>Tool", page)
+        self.assertIn('value="clear">Take back', page)
+
+        self.project("exclude")
+        self.assertIn("Not exported as a project", self.get(url))
+        self.project("clear")
+        self.assertIn("Exported under its lineage name", self.get(url))
+
+    def test_a_lineage_of_a_unit_has_no_project_card_and_bad_input_is_refused(self):
+        self.assertNotIn('action="/project"', self.get(f"/family?h={self.hash_of('A/LIB.PAS')}"))
+        self.assertEqual(self.project("name", "X", path="A/LIB.PAS")[0].status, 400)
+        self.assertEqual(self.project("name", "a/b")[0].status, 400)
+        self.assertEqual(self.project("delete")[0].status, 400)
+
+    def test_different_choices_are_shown_on_the_page(self):
+        digest = self.hash_of("D/NOHINT.PAS")
+        self.project("name", "One")
+        conn = connect(self.ws)
+        try:
+            conn.execute("INSERT INTO family_member(family_id, hash, seq, best_date, date_ok, date_source) "
+                         "SELECT family_id, ?, 2, NULL, 0, 'none' FROM family_member WHERE hash=?", ("f" * 64, digest))
+            conn.execute("INSERT INTO blob(hash, size, depth, kind) VALUES (?, 1, 0, 'source')", ("f" * 64,))
+            conn.execute("INSERT INTO pascal_module(hash, decl_kind, decl_name, uses) VALUES (?, 'program', 'NOHINT', '[]')", ("f" * 64,))
+            conn.execute("INSERT INTO project_choice VALUES (?, 'Two', 0, 'now')", ("f" * 64,))
+            conn.commit()
+        finally:
+            conn.close()
+        page = self.get(f"/family?h={digest}")
+        self.assertIn("different choices", page)
+        self.assertIn("One", page)
+        self.assertIn("Two", page)
+
     def test_split_and_merge_and_persist(self):
         first, second = self.hash_of("A/LIB.PAS"), self.hash_of("B/LIB.PAS")
 

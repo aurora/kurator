@@ -31,7 +31,7 @@ MAX_TEXT = 2000
 MAX_BASIS = 200
 
 KINDS = (
-    "authorship", "version_dates", "lineage_pins", "encoding_choices", "names_choices", "annotations", "placements", "tidy_names", "tidy_publishers",
+    "authorship", "version_dates", "lineage_pins", "project_choices", "encoding_choices", "names_choices", "annotations", "placements", "tidy_names", "tidy_publishers",
     "tidy_exceptions", "package_exceptions", "note_rules", "rule_exceptions",
 )
 
@@ -51,6 +51,7 @@ def export_all(conn: sqlite3.Connection) -> dict[str, list[dict]]:
         "authorship": rows("SELECT * FROM decision ORDER BY hash"),
         "version_dates": rows("SELECT * FROM version_date ORDER BY hash"),
         "lineage_pins": rows("SELECT * FROM lineage_pin ORDER BY hash"),
+        "project_choices": rows("SELECT * FROM project_choice ORDER BY hash"),
         "encoding_choices": rows("SELECT * FROM encoding_choice ORDER BY hash"),
         "names_choices": rows("SELECT * FROM names_choice ORDER BY hash"),
         "annotations": export_annotations(conn),
@@ -102,6 +103,27 @@ def _pin(conn, row) -> bool:
     if not (_hash(row.get("hash")) and _text(row.get("label"), MAX_KEY)):
         return False
     conn.execute("INSERT OR REPLACE INTO lineage_pin VALUES (?,?)", (row["hash"], row["label"]))
+    return True
+
+
+def _project_choice(conn, row) -> bool:
+    name, excluded = row.get("name"), row.get("excluded")
+    if not (_hash(row.get("hash")) and _text(row.get("chosen_at"), 40) and type(excluded) is int and excluded in (0, 1)):
+        return False
+    if excluded:
+        if name is not None:
+            return False
+    else:
+        try:
+            name = valid_name(name) if isinstance(name, str) else None
+        except ValueError:
+            return False
+        if name is None:
+            return False
+    conn.execute(
+        "INSERT OR REPLACE INTO project_choice(hash, name, excluded, chosen_at) VALUES (?,?,?,?)",
+        (row["hash"], name, excluded, row["chosen_at"]),
+    )
     return True
 
 
@@ -204,7 +226,8 @@ def _rule_exception(conn, row) -> bool:
 
 # The rules come before their exceptions.
 _IMPORTERS: tuple[tuple[str, Callable], ...] = (
-    ("authorship", _authorship), ("version_dates", _version_date), ("lineage_pins", _pin), ("encoding_choices", _encoding_choice),
+    ("authorship", _authorship), ("version_dates", _version_date), ("lineage_pins", _pin),
+    ("project_choices", _project_choice), ("encoding_choices", _encoding_choice),
     ("names_choices", _names_choice),
     ("placements", _placement),
     ("tidy_names", _name), ("tidy_publishers", _publisher), ("tidy_exceptions", _tidy_exception),

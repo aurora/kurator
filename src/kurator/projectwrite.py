@@ -82,7 +82,7 @@ def write_projects(
     target = Path(target)
     libraries = {lib: h for history in histories for lib, h in history.libraries.items()}
     library_dirs = {lib: target / "libraries" / safe_filename(lib.upper()) for lib in sorted(libraries)}
-    project_dirs = {h.name: target / "projects" / safe_filename(h.name.upper()) for h in histories}
+    project_dirs = {h.name: target / "projects" / h.folder for h in histories}
     for place in (*library_dirs.values(), *project_dirs.values()):
         if place.exists():
             raise ValueError(f"{place} exists. An export never changes an existing directory.")

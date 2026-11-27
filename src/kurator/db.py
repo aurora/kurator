@@ -128,6 +128,15 @@ CREATE TABLE IF NOT EXISTS version_date (
     hash TEXT PRIMARY KEY,
     date TEXT NOT NULL
 );
+-- The owner's name for a project, or that a program lineage is not exported (ADR-0030). Human input, keyed by
+-- content hash, one row for each version the lineage had.
+CREATE TABLE IF NOT EXISTS project_choice (
+    hash TEXT PRIMARY KEY,
+    name TEXT,
+    excluded INTEGER NOT NULL,
+    chosen_at TEXT NOT NULL,
+    CHECK ((excluded = 1) = (name IS NULL))
+);
 -- Same label, same lineage. Pinned content takes no part in the similarity comparison.
 CREATE TABLE IF NOT EXISTS lineage_pin (
     hash TEXT PRIMARY KEY,

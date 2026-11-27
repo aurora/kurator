@@ -264,9 +264,13 @@ def _export_projects(args, conn, config) -> int:
     written once, and nothing is written if one of them cannot be built."""
     built, status = [], 0
     index = CatalogIndex(conn)
+    seen = set()  # two names can lead to one project: it is written once
     for name in args.names:
         try:
-            built.append(build_project(conn, config, args.workspace, name, index))
+            project = build_project(conn, config, args.workspace, name, index)
+            if project.name.upper() not in seen:
+                seen.add(project.name.upper())
+                built.append(project)
         except ValueError as error:
             print(f"{name}: {error}")
             status = 1
@@ -277,11 +281,14 @@ def _export_projects(args, conn, config) -> int:
     if status:
         return 1
     for project in [p for p in built if not p.branches]:
-        reasons = ", ".join(f"{len(h)} {why}" for why, h in sorted(project.skipped.items()))
-        print(f"{project.name}: nothing to export ({reasons})")
+        reasons = [f"{len(h)} {why}" for why, h in sorted(project.skipped.items())] + project.notes
+        print(f"{project.name}: nothing to export ({', '.join(reasons)})")
     built = [p for p in built if p.branches]
     if not built:
         return 1
+    for project in built:
+        for note in project.notes:
+            print(f"{project.name}: {note}")
     write = write_monorepo if args.layout == "mono" else write_projects
     try:
         done = write(conn, config, args.workspace, built, args.out)

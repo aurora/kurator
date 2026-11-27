@@ -197,6 +197,22 @@ It writes `monorepo` below the folder, with `libraries/NAME/main` and `projects/
 `main`, and one common history in date order. A history keeps the order of its versions, so the dates of the
 common log are not always ascending. Which layout suits you better can be decided for each export.
 
+#### Name or leave out a project
+
+A project is called like its lineage. On the page of a program lineage you can give it a name of your own, or
+choose **Do not export**, for example for a test program. **Take back** undoes either.
+
+Lineages with the same name become one project, whatever they were called before: the longest is `main`, the
+others `variant-1` and so on. Export such a project by its new name:
+
+```bash
+bin/kurator export-git "My Project" --project --out export/named
+```
+
+The choice belongs to the versions the lineage has when you make it, so it survives `classify`. If you merge
+lineages with different choices, the page shows them and the project is left out until you choose again.
+Excluding a project does not affect libraries, `restore` or the tidy archive.
+
 `bin/kurator apps` reports which programs have all their parts.
 
 ### Restore a program

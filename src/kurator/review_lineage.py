@@ -24,7 +24,7 @@ MARKED_SHOWN = 40
 
 
 class LineagePages:
-    """Needs `layout`, `usage` and `_hash` from the server class."""
+    """Needs `layout`, `usage` and `_hash` from the server class, and `_project_card` from `ProjectPages`."""
 
     def page_queue(self, conn, query) -> str:
         tab = query.get("tab", "todo")
@@ -165,6 +165,7 @@ class LineagePages:
             f'<input type="text" name="note" placeholder="Note, e.g. co-author" value="{e(note or "")}">{undo}'
             f'<span>{next_link}</span></form></div>'
         )
+        body.append(self._project_card(conn, family, rep))
         body.append(split_pane(
             self._versions_table(members, family_url(rep))
             + f'<div class="grid2">{self._evidence(conn, members)}{self._dependencies(conn, family, members)}</div>'

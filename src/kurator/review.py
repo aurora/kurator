@@ -22,6 +22,7 @@ from .review_encoding import EncodingPages
 from .review_lineage import LineagePages
 from .review_names import NamePages
 from .review_packages import PackagePages
+from .review_projects import ProjectPages
 from .review_queries import unit_usage
 from .review_rules import RulePages
 from .review_server import HOST, make_handler
@@ -57,7 +58,7 @@ ACTIONS = {
     "/package-confirm": "action_package_confirm", "/package-reject": "action_package_reject",
     "/package-restore": "action_package_restore", "/ai-ask": "action_ai_ask", "/ai-accept": "action_ai_accept",
     "/ai-dismiss": "action_ai_dismiss", "/decide": "action_decide", "/date": "action_date", "/split": "action_split",
-    "/merge": "action_merge", "/annotate": "action_annotate", "/unannotate": "action_unannotate",
+    "/merge": "action_merge", "/project": "action_project", "/annotate": "action_annotate", "/unannotate": "action_unannotate",
     "/names-set": "action_names_set", "/names-reset": "action_names_reset", "/encoding-set": "action_encoding_set",
     "/encoding-reset": "action_encoding_reset", "/unannotate-detached": "action_unannotate_detached",
     "/rule-create": "action_rule_create", "/rule-confirm": "action_rule_confirm",
@@ -68,7 +69,7 @@ ACTIONS = {
 
 class App(
     LineagePages, BlobPages, BrowsePages, DecisionPages, RulePages, AiPages, PackagePages,
-    TidyPages, TidyPackagePages, TidyLibraryPages, TidyPublisherPages, EncodingPages, NamePages,
+    TidyPages, TidyPackagePages, TidyLibraryPages, TidyPublisherPages, EncodingPages, NamePages, ProjectPages,
 ):
     def __init__(self, workspace: Path, config: Config):
         self.workspace = workspace

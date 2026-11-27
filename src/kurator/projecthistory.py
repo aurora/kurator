@@ -13,7 +13,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .config import Config
-from .gitexport import History, build_history, date_of, lineage_filename, reason_to_skip, to_text
+from .gitexport import History, build_history, date_of, lineage_filename, reason_to_skip, safe_filename, to_text
+from .projectnames import project_lineages
 from .restore import ELSEWHERE, CatalogIndex, Entry, Place, Snapshot, find_places, plan_snapshot
 from .scan import blob_path
 from .textcodec import encoding_of
@@ -58,6 +59,13 @@ class ProjectHistory:
     branches: dict[str, list[ProjectCommit]] = field(default_factory=dict)
     skipped: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))  # reason -> hashes
     libraries: dict[str, History] = field(default_factory=dict)  # the libraries the commits refer to
+    chosen: str = ""  # the name the owner gave the project (ADR-0030)
+    notes: list[str] = field(default_factory=list)  # lineages of this name that are left out, and why
+
+    @property
+    def folder(self) -> str:
+        """The name of its repository or folder: as the owner spelled it, or the lineage name in capitals."""
+        return safe_filename(self.chosen or self.name.upper())
 
 
 class _Libraries:
@@ -90,21 +98,6 @@ class _Libraries:
         if stem in self.names and rel.upper().endswith(".PAS") and self._history(stem):
             return self.versions.get(digest)
         return None
-
-
-def _program_lineages(conn: sqlite3.Connection, name: str) -> list[sqlite3.Row]:
-    """The lineages of this name whose newest file is a program, like `find_places` counts a program: it declares
-    a program or library, or it declares nothing and has a uses clause (ADR-0028)."""
-    return conn.execute(
-        """SELECT f.id FROM family f
-           JOIN family_member m ON m.family_id=f.id
-             AND m.seq=(SELECT MAX(seq) FROM family_member WHERE family_id=f.id)
-           JOIN pascal_module p ON p.hash=m.hash
-           WHERE UPPER(f.name)=UPPER(?)
-             AND (p.decl_kind IN ('program','library') OR (p.decl_kind IS NULL AND p.uses<>'[]'))
-           ORDER BY f.language, f.lineage""",
-        (name,),
-    ).fetchall()
 
 
 def _is_headerless(conn: sqlite3.Connection, digest: str) -> bool:
@@ -206,19 +199,20 @@ def _changes(before: dict[str, str], after: dict[str, str]) -> list[tuple[str, s
 def build_project(
     conn: sqlite3.Connection, config: Config, workspace: Path, name: str, index: CatalogIndex | None = None,
 ) -> ProjectHistory:
-    """The commits for all program lineages of this name. The lineage with the most commits is `main`, the
-    others are `variant-1`, `variant-2` and so on (ADR-0018). Raises ValueError if the name is not a program."""
-    families = _program_lineages(conn, name)
-    if not families:
-        raise ValueError(f"No program lineage is called {name}.")
-    history, built, exported = ProjectHistory(name), [], _Filter(conn, config, workspace)
+    """The commits for all program lineages of the project of this name (`project_lineages`). The lineage with
+    the most commits is `main`, the others are `variant-1`, `variant-2` and so on (ADR-0018). Raises ValueError
+    if no program lineage has the name."""
+    members_of_project = project_lineages(conn, name)
+    history = ProjectHistory(members_of_project.chosen or name, chosen=members_of_project.chosen,
+                             notes=members_of_project.notes)
+    built, exported = [], _Filter(conn, config, workspace)
     libraries, used = _Libraries(conn, config, workspace), set()
     index = index or CatalogIndex(conn)  # pass one in when building many projects
-    for family in families:
+    for family in members_of_project.lineages:
         members = conn.execute(
             """SELECT m.hash, m.seq, m.best_date, m.date_ok, m.date_source FROM family_member m
                WHERE m.family_id=? ORDER BY m.seq""",
-            (family["id"],),
+            (family,),
         ).fetchall()
         commits, previous, tree = [], None, {}
         filename = lineage_filename(conn, config, [m["hash"] for m in members], name)
@@ -328,6 +322,7 @@ def format_project(history: ProjectHistory) -> str:
             lines += [f"      gap: {gap}" for gap in commit.gaps[:SHOWN_CHANGES]]
     if not history.branches:
         lines.append(f"{history.name}: nothing to export")
+    lines += [f"Note: {note}" for note in history.notes]
     for library, lib in history.libraries.items():
         branches = ", ".join(f"{b} {len(c)} commits" for b, c in lib.branches.items())
         lines.append(f"Library {library}: {branches}")

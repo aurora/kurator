@@ -27,14 +27,14 @@ class _History:
     commits: list[tuple[int, Callable[[], tuple[str, dict[str, bytes]]]]]  # (timestamp, message and files)
 
 
-def _folder(kind: str, name: str, branch: str) -> str:
-    return f"{kind}/{safe_filename(name.upper())}/{branch}"
+def _library_folder(name: str, branch: str) -> str:
+    return f"libraries/{safe_filename(name.upper())}/{branch}"
 
 
 def _library_histories(histories: list[ProjectHistory]) -> list[_History]:
     libraries = {name: history for project in histories for name, history in project.libraries.items()}
     return [
-        _History(_folder("libraries", name, branch), 0, [
+        _History(_library_folder(name, branch), 0, [
             (c.timestamp, lambda c=c: (c.message, {c.path: c.content})) for c in commits
         ])
         for name, history in sorted(libraries.items()) for branch, commits in history.branches.items()
@@ -43,11 +43,11 @@ def _library_histories(histories: list[ProjectHistory]) -> list[_History]:
 
 def _project_histories(conn: sqlite3.Connection, workspace: Path, histories: list[ProjectHistory]) -> list[_History]:
     def content(commit):
-        deps = dependencies_text(commit, folder_of_library=lambda name, branch: _folder("libraries", name, branch))
+        deps = dependencies_text(commit, folder_of_library=_library_folder)
         return project_message(conn, commit), project_files(conn, workspace, commit, deps)
 
     return [
-        _History(_folder("projects", project.name, branch), 1, [
+        _History(f"projects/{project.folder}/{branch}", 1, [
             (c.timestamp, lambda c=c: content(c)) for c in commits
         ])
         for project in histories for branch, commits in project.branches.items()

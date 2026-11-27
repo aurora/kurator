@@ -72,6 +72,10 @@ distrobox enter kurator -- python3 -I tests/test_monorepo.py
 ```
 
 ```bash
+distrobox enter kurator -- python3 -I tests/test_projectnames.py
+```
+
+```bash
 distrobox enter kurator -- python3 -I tests/test_buildability.py
 ```
 
@@ -168,9 +172,11 @@ one is reported clearly. `tests/test_tools.py` checks that the two agree.
 | `src/kurator/aisuggest.py` | Prompt, quote check, and the run that stores AI suggestions (ADR-0015, ADR-0016) |
 | `src/kurator/review_ai.py` | Review pages for AI suggestions: card, accept or dismiss, list; a mixin |
 | `src/kurator/packages.py` | Package credit: what a credit document would cover, conflicts, confirming (ADR-0017) |
+| `src/kurator/review_projects.py` | Review card of a program lineage: name its project or exclude it; a mixin |
 | `src/kurator/review_packages.py` | Review pages for package credit: documents, list per document, confirm and remove; a mixin |
 | `src/kurator/gitexport.py` | Git repositories from lineages: one commit per version, written with fast-import (ADR-0018) |
 | `src/kurator/projecthistory.py` | The history of a project: one commit per version of the program file, with the snapshot of `restore` (ADR-0027). Builds the list of commits, their trees and their dependencies, writes nothing |
+| `src/kurator/projectnames.py` | Which lineages make up a project: names the owner gave and lineages they excluded (ADR-0030) |
 | `src/kurator/projectwrite.py` | Writes the repositories of projects: libraries first, then each project with `DEPENDENCIES.TXT` naming the library commits (ADR-0027) |
 | `src/kurator/monorepo.py` | Writes the same histories into one repository, a folder per history, merged by date (ADR-0029) |
 | `src/kurator/buildability.py` | Report: where the units, includes and objects of each program are, and what is missing |
