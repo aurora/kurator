@@ -451,5 +451,21 @@ class Command(ProjectCase):
         self.assertEqual(sorted(p.name for p in (out / "projects").iterdir()), ["GAME"])
 
 
+    def test_the_places_of_the_catalog_are_read_once_for_all_projects(self):
+        for name in ("GAME", "TOOL"):
+            p = self.program(f"T/A.RAR!/{name}/{name}.PAS", f"program {name.lower()};\r\n")
+            self.lineage(name, [p], ["1995-01-01T00:00:00"])
+        self.conn.commit()
+        import contextlib, io
+        from unittest import mock
+        from kurator.restore import CatalogIndex
+        base = ["--workspace", str(self.ws), "--config", str(Path(self._tmp.name) / "none.toml")]
+        with mock.patch.object(CatalogIndex, "__init__", autospec=True, side_effect=CatalogIndex.__init__) as built:
+            with contextlib.redirect_stdout(io.StringIO()) as shown:
+                self.assertEqual(main([*base, "export-git", "GAME", "TOOL", "--project", "--dry-run"]), 0)
+        self.assertEqual(built.call_count, 1)
+        self.assertIn("TOOL: branch main, 1 commits", shown.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

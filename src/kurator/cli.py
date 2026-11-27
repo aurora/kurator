@@ -30,7 +30,7 @@ from .publishers import candidates, publisher_sources
 from .tidylibraries import find_libraries
 from .tidypackages import find_packages
 from .tidywrite import format_plan, plan_tree, write_tree
-from .restore import find_places, plan_snapshot, write_snapshot
+from .restore import CatalogIndex, find_places, plan_snapshot, write_snapshot
 from .gitexport import build_history, format_dry_run, safe_filename, write_repository
 from .projecthistory import build_project, format_project
 from .projectwrite import write_projects
@@ -259,9 +259,10 @@ def _export_projects(args, conn, config) -> int:
     """Projects with their libraries (ADR-0027). All are built first, so that a library several of them use is
     written once, and nothing is written if one of them cannot be built."""
     built, status = [], 0
+    index = CatalogIndex(conn)
     for name in args.names:
         try:
-            built.append(build_project(conn, config, args.workspace, name))
+            built.append(build_project(conn, config, args.workspace, name, index))
         except ValueError as error:
             print(f"{name}: {error}")
             status = 1

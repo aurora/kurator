@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .config import Config
 from .gitexport import History, build_history, date_of, lineage_filename, reason_to_skip, to_text
-from .restore import ELSEWHERE, Entry, Place, Snapshot, find_places, plan_snapshot
+from .restore import ELSEWHERE, CatalogIndex, Entry, Place, Snapshot, find_places, plan_snapshot
 from .scan import blob_path
 from .textcodec import encoding_of
 from .tidylibraries import unit_users
@@ -111,7 +111,9 @@ def _is_headerless(conn: sqlite3.Connection, digest: str) -> bool:
     return row is not None and row["decl_kind"] is None
 
 
-def _snapshot_of(conn, config: Config, workspace: Path, member: sqlite3.Row) -> tuple[Place, Snapshot] | None:
+def _snapshot_of(
+    conn, config: Config, workspace: Path, member: sqlite3.Row, index: CatalogIndex,
+) -> tuple[Place, Snapshot] | None:
     """The place of this version with the fewest gaps (then the most files, then the path). The date of the
     version, if the catalog trusts one, decides the choice of dependency versions."""
     try:
@@ -122,7 +124,7 @@ def _snapshot_of(conn, config: Config, workspace: Path, member: sqlite3.Row) -> 
     for place in places:
         if member["date_ok"] and member["best_date"]:
             place.date = datetime.fromisoformat(member["best_date"]).replace(tzinfo=timezone.utc).timestamp()
-        snapshot = plan_snapshot(conn, config, workspace, place, companions=False)
+        snapshot = plan_snapshot(conn, config, workspace, place, companions=False, index=index)
         key = (len(snapshot.gaps), -len(snapshot.entries), place.path)
         if best is None or key < best[0]:
             best = (key, place, snapshot)
@@ -199,7 +201,9 @@ def _changes(before: dict[str, str], after: dict[str, str]) -> list[tuple[str, s
     return found + [("removed", path) for path in sorted(set(before) - set(after))]
 
 
-def build_project(conn: sqlite3.Connection, config: Config, workspace: Path, name: str) -> ProjectHistory:
+def build_project(
+    conn: sqlite3.Connection, config: Config, workspace: Path, name: str, index: CatalogIndex | None = None,
+) -> ProjectHistory:
     """The commits for all program lineages of this name. The lineage with the most commits is `main`, the
     others are `variant-1`, `variant-2` and so on (ADR-0018). Raises ValueError if the name is not a program."""
     families = _program_lineages(conn, name)
@@ -207,6 +211,7 @@ def build_project(conn: sqlite3.Connection, config: Config, workspace: Path, nam
         raise ValueError(f"No program lineage is called {name}.")
     history, built, exported = ProjectHistory(name), [], _Filter(conn, config, workspace)
     libraries, used = _Libraries(conn, config, workspace), set()
+    index = index or CatalogIndex(conn)  # pass one in when building many projects
     for family in families:
         members = conn.execute(
             """SELECT m.hash, m.seq, m.best_date, m.date_ok, m.date_source FROM family_member m
@@ -220,7 +225,7 @@ def build_project(conn: sqlite3.Connection, config: Config, workspace: Path, nam
             if why:
                 history.skipped[why].add(member["hash"])
                 continue
-            found = _snapshot_of(conn, config, workspace, member)
+            found = _snapshot_of(conn, config, workspace, member, index)
             if found is None:
                 history.skipped["not a program"].add(member["hash"])
                 continue

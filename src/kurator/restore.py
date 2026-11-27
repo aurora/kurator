@@ -119,10 +119,12 @@ def _rel(container: str | None, loc: _Loc) -> str:
     return safe_rel(loc.path[len(container) + len(SEPARATOR):].replace(SEPARATOR, "/"))
 
 
-class _Planner:
-    def __init__(self, conn: sqlite3.Connection, config: Config, workspace: Path, place: Place, choose: dict[str, str]):
-        self.conn, self.workspace, self.place, self.config = conn, workspace, place, config
-        self.choose = {key.upper(): value.lower() for key, value in choose.items()}
+class CatalogIndex:
+    """What a snapshot looks up in the catalog: the places by name and folder, and a few facts per content.
+    Reading it takes far longer than planning a snapshot, so whoever plans many builds it once. It does not
+    follow later changes of the catalog."""
+
+    def __init__(self, conn: sqlite3.Connection):
         self.by_name: dict[str, list[_Loc]] = {}
         self.by_folder: dict[tuple, list[_Loc]] = {}
         for r in conn.execute("SELECT hash, source, logical_path, name, mtime, date_ok FROM location ORDER BY logical_path"):
@@ -136,6 +138,17 @@ class _Planner:
         self.family = {
             r["hash"]: r["best_date"] for r in conn.execute("SELECT hash, best_date FROM family_member WHERE date_ok=1")
         }
+
+
+class _Planner:
+    def __init__(
+        self, conn: sqlite3.Connection, config: Config, workspace: Path, place: Place, choose: dict[str, str],
+        index: CatalogIndex,
+    ):
+        self.conn, self.workspace, self.place, self.config = conn, workspace, place, config
+        self.choose = {key.upper(): value.lower() for key, value in choose.items()}
+        self.by_name, self.by_folder = index.by_name, index.by_folder
+        self.kinds, self.empty, self.uses, self.family = index.kinds, index.empty, index.uses, index.family
         self.scope = locate(place.source, place.path)[:3]
         self.snapshot = Snapshot(place)
         self.used: dict[str, str] = {}
@@ -311,10 +324,11 @@ class _Planner:
 
 def plan_snapshot(
     conn: sqlite3.Connection, config: Config, workspace: Path, place: Place, companions: bool = True,
-    choose: dict[str, str] | None = None,
+    choose: dict[str, str] | None = None, index: CatalogIndex | None = None,
 ) -> Snapshot:
-    """What a restore would write. Nothing is written. Raises ValueError for a choice that fits no version."""
-    return _Planner(conn, config, workspace, place, choose or {}).plan(companions)
+    """What a restore would write. Nothing is written. Raises ValueError for a choice that fits no version.
+    Pass the `index` of this catalog when planning many snapshots."""
+    return _Planner(conn, config, workspace, place, choose or {}, index or CatalogIndex(conn)).plan(companions)
 
 
 def manifest_text(snapshot: Snapshot) -> str:
