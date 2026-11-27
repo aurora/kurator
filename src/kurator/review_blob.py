@@ -73,7 +73,7 @@ class BlobPages:
         return f'<p class="pane-open"><a href="/blob?h={digest}">Open full page</a></p>{heading}{details}'
 
     def _preview(self, conn, digest: str, names: list[str], data: bytes, kind: str | None) -> str:
-        if is_previewable_image(data):
+        if is_previewable_image(data, names):
             return f'<img class="preview" src="/raw?h={digest}" alt="Preview of {e(names[0])}">'
         # Source code can contain escape codes as data, and must stay readable as code.
         # One content can have several names, and any of them can reveal the format.

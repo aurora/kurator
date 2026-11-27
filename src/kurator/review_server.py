@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
 from .db import connect, needs_classify
-from .preview import image_type, is_pcx, pcx_to_png
+from .preview import converted_image, image_type, is_convertible
 from .scan import blob_path
 from .webbase import BadRequest, valid_hash
 
@@ -127,10 +127,10 @@ def make_handler(app, port_holder: list[int]):
             if not path.exists():
                 return self._error(404, "Not found.")
             data = path.read_bytes()
-            if is_pcx(data):
-                png = pcx_to_png(data)
+            if is_convertible(data):
+                png = converted_image(data)
                 if png is None:
-                    return self._error(415, "This PCX variant is not supported.")
+                    return self._error(415, "This variant of the image format is not supported.")
                 return self._send(200, png, "image/png")
             kind = image_type(data)
             if kind is None:

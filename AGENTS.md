@@ -44,6 +44,10 @@ distrobox enter kurator -- python3 -I tests/test_filetypes.py
 ```
 
 ```bash
+distrobox enter kurator -- python3 -I tests/test_images.py
+```
+
+```bash
 distrobox enter kurator -- python3 -I tests/test_aigate.py
 ```
 
@@ -203,7 +207,9 @@ one is reported clearly. `tests/test_tools.py` checks that the two agree.
 | `src/kurator/tidynames.py` | Names the owner chose in the review: package, library, publisher of a package (ADR-0021) |
 | `src/kurator/publishers.py` | The publisher list from configuration and catalog, and candidates from the owner's markings (ADR-0021) |
 | `src/kurator/gaps.py` | Contents the catalog could not name, grouped by extension |
-| `src/kurator/preview.py` | Render legacy formats safely |
+| `src/kurator/preview.py` | Render legacy formats safely; picks the converter for an image |
+| `src/kurator/tga.py` | TGA images as PNG |
+| `src/kurator/ilbm.py` | IFF images (ILBM, PBM) as PNG |
 | `src/kurator/png.py` | Writes a PNG |
 | `src/kurator/review.py` | Local web UI, put together: the routes (address to method), the `App` class made of the page mixins, `create_server` |
 | `src/kurator/review_server.py` | The HTTP side of the UI: 127.0.0.1 only, host and origin checks, security headers, static files, images (ADR-0007) |

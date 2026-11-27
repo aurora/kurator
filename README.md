@@ -19,7 +19,7 @@ changes. See the [implementation plan](docs/IMPLEMENTATION_PLAN.md).
   integrity.
 - **Reconstructs history:** it groups versions of a file into lineages and separates unrelated files
   that merely share a name. Pascal programs are also analysed for unit dependencies.
-- **Lets you decide:** review by importance, compare versions and preview legacy formats such as PCX and
+- **Lets you decide:** review by importance, compare versions and preview legacy formats such as PCX, TGA, IFF pictures and
   ANSI art. Your decisions survive every recalculation.
 - **Proposes with evidence:** an optional AI step (any OpenAI-compatible provider, local first) quotes
   the text it relies on, and Kurator checks the quote. Sensitive paths never leave your machine.

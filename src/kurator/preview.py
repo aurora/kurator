@@ -5,7 +5,9 @@ import re
 import struct
 from collections import Counter
 
+from .ilbm import ilbm_to_png, is_ilbm
 from .png import MAX_PIXELS, write_png
+from .tga import is_tga, tga_to_png
 from .textcodec import DEFAULT_ENCODING, reading_text
 
 MAX_TEXT_BYTES = 1_000_000
@@ -42,10 +44,6 @@ def image_type(data: bytes) -> str | None:
 
 def is_pcx(data: bytes) -> bool:
     return len(data) > 128 and data[0] == 10 and data[1] in (0, 2, 3, 4, 5) and data[2] == 1
-
-
-def is_previewable_image(data: bytes) -> bool:
-    return image_type(data) is not None or is_pcx(data)
 
 
 def _pcx_unpack(data: bytes, needed: int) -> bytes:
@@ -109,6 +107,31 @@ def pcx_to_png(data: bytes) -> bytes | None:
             rows.append(bytes(row))
         return write_png(width, height, rows)
     return None
+
+
+# Formats the browser cannot show, each as (recognise, convert to PNG). A new one goes into a module of its own.
+# TGA stands last: it has no signature.
+_CONVERTERS = ((is_pcx, pcx_to_png), (is_ilbm, ilbm_to_png), (is_tga, tga_to_png))
+
+
+def is_convertible(data: bytes) -> bool:
+    return any(recognise(data) for recognise, _ in _CONVERTERS)
+
+
+def converted_image(data: bytes) -> bytes | None:
+    """The image as PNG, or None if it is none of these formats or a variant that is not supported."""
+    for recognise, convert in _CONVERTERS:
+        if recognise(data):
+            return convert(data)
+    return None
+
+
+def is_previewable_image(data: bytes, names: list[str]) -> bool:
+    """True if the review shows these bytes as a picture. A TGA header can occur by chance, so one of the names
+    must call the content a TGA."""
+    if image_type(data) is not None or is_pcx(data) or is_ilbm(data):
+        return True
+    return is_tga(data) and any(name.upper().endswith(".TGA") for name in names)
 
 
 def ansi_mode(data: bytes, name: str) -> str | None:

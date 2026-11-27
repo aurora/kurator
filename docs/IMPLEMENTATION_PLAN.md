@@ -59,7 +59,8 @@ Reference run, a 544 MB DOS-era archive: 13,035 files, 25,822 locations includin
 - [x] Show how a lineage was decided: the state reads "Decided: Own" (or "mixed", or how many versions are decided and as what), and the button of the current decision is filled, in the queue, on the lineage page and per version. Checked in a browser on a copy of the real catalog, in light and dark.
 - [ ] Search every content once per rules page. Fine for thousands of files; add a text index if it gets slow.
 - [ ] Classify non-source content too, as needed by M4.
-- [ ] Preview formats without support today: TGA, IFF/LBM, and possibly module music.
+- [x] Preview TGA and IFF (ILBM, PBM) images (`tga.py`, `ilbm.py`). On the first archive all 18 such files show in the browser; the 12 IFF files are pixel for pixel what ffmpeg makes of them, 5 TGA files what Pillow makes of them, and the sixth differs by rounding the 5-bit colours only. Not converted: hold-and-modify images.
+- [ ] Preview module music, if at all.
 
 ## M3 Git export
 
