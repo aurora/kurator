@@ -47,6 +47,7 @@ class ProjectCommit:
     standard: list[str] = field(default_factory=list)
     dependencies: list[Dependency] = field(default_factory=list)
     headerless: bool = False  # the version has no `program` line (ADR-0028)
+    versions: dict[str, tuple[int, int]] = field(default_factory=dict)  # path -> (version, versions) in its lineage
 
 
 @dataclass
@@ -177,6 +178,22 @@ def _tree_paths(snapshot: Snapshot, filename: str) -> list[tuple[str, Entry]]:
     return paths
 
 
+def _version_of(conn: sqlite3.Connection, digest: str) -> tuple[int, int] | None:
+    """(version, versions) of a content in its lineage; a content belongs to one lineage at most."""
+    row = conn.execute(
+        """SELECT seq, (SELECT COUNT(*) FROM family_member x WHERE x.family_id=m.family_id) AS total
+           FROM family_member m WHERE hash=?""",
+        (digest,),
+    ).fetchone()
+    return (row["seq"], row["total"]) if row else None
+
+
+def change_label(commit: ProjectCommit, path: str) -> str:
+    """What follows a changed file in a list: its version in its lineage, if it has one (ADR-0027)."""
+    found = commit.versions.get(path)
+    return f" (version {found[0]} of {found[1]})" if found else ""
+
+
 def _changes(before: dict[str, str], after: dict[str, str]) -> list[tuple[str, str]]:
     found = [("added" if path not in before else "changed", path) for path in sorted(after) if before.get(path) != after[path]]
     return found + [("removed", path) for path in sorted(set(before) - set(after))]
@@ -230,6 +247,7 @@ def build_project(conn: sqlite3.Connection, config: Config, workspace: Path, nam
                 number, len(members), member["hash"], filename, stamp, date_text, date_short, place.path,
                 files, _changes(tree, files), list(snapshot.gaps), list(snapshot.standard), dependencies,
                 _is_headerless(conn, member["hash"]),
+                {path: found for path, digest in files.items() if (found := _version_of(conn, digest))},
             )
             tree = files
             commits.append(commit)
@@ -287,7 +305,7 @@ def format_project(history: ProjectHistory) -> str:
             )
             if commit.dependencies:
                 lines.append("      depends on: " + _dependency_summary(commit.dependencies))
-            lines += [f"      {how:<7} {path}" for how, path in commit.changes[:SHOWN_CHANGES]]
+            lines += [f"      {how:<7} {path}{change_label(commit, path)}" for how, path in commit.changes[:SHOWN_CHANGES]]
             if len(commit.changes) > SHOWN_CHANGES:
                 lines.append(f"      ... {len(commit.changes) - SHOWN_CHANGES} more")
             lines += [f"      gap: {gap}" for gap in commit.gaps[:SHOWN_CHANGES]]

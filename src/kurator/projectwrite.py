@@ -15,7 +15,7 @@ from .gitexport import (
     Commit, authorship_line, commit_stream, import_stream, parse_identity, plain, prepare_target, safe_filename,
     to_text, write_repository, MAX_ORIGINS,
 )
-from .projecthistory import ProjectCommit, ProjectHistory, dependencies_text
+from .projecthistory import ProjectCommit, ProjectHistory, change_label, dependencies_text
 from .scan import blob_path
 from .textcodec import encoding_of
 
@@ -42,7 +42,7 @@ def _message(conn: sqlite3.Connection, commit: ProjectCommit) -> str:
     listed = [f"Origin: {plain(origins[0])}"] + [f"        {plain(o)}" for o in origins[1:MAX_ORIGINS]]
     if len(origins) > MAX_ORIGINS:
         listed.append(f"        (+{len(origins) - MAX_ORIGINS} more)")
-    changed = [f"  {how:<7} {plain(path)}" for how, path in commit.changes[:SHOWN_FILES]]
+    changed = [f"  {how:<7} {plain(path)}{change_label(commit, path)}" for how, path in commit.changes[:SHOWN_FILES]]
     if len(commit.changes) > SHOWN_FILES:
         changed.append(f"  (+{len(commit.changes) - SHOWN_FILES} more)")
     header = ["Header: none (taken as a program because it has a uses clause)"] if commit.headerless else []

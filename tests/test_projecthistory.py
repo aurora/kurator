@@ -268,6 +268,38 @@ class Headerless(ProjectCase):
             self.build("LIB")
 
 
+class ChangedFiles(ProjectCase):
+    APART = Config(library_min_programs=0, export_author="Jane Doe <jane@example.org>")  # LIB stays in the tree
+
+    def two_versions(self):
+        """GAME has two versions. Its unit LIB has three, the program saw the first and the third. LOOSE is in no lineage."""
+        libs = [self.unit(f"T/{c}.RAR!/G/LIB.PAS", f"unit lib; {{ {c} }}\r\n") for c in "AXB"]  # the programs lie in A and B
+        self.lineage("LIB", libs, ["1995-01-01T00:00:00", "1995-01-15T00:00:00", "1995-02-01T00:00:00"])
+        self.unit("T/B.RAR!/G/LOOSE.PAS", "unit loose;\r\n")
+        p1 = self.program("T/A.RAR!/G/GAME.PAS", "program game; uses lib;\r\n", uses=["LIB"])
+        p2 = self.program("T/B.RAR!/G/GAME.PAS", "program game; uses lib, loose;\r\n", uses=["LIB", "LOOSE"])
+        self.lineage("GAME", [p1, p2], ["1995-01-01T00:00:00", "1995-02-01T00:00:00"])
+
+    def changed(self, text):
+        return [" ".join(line.split()) for line in text.splitlines() if line.split()[:1] in (["added"], ["changed"], ["removed"])]
+
+    def test_the_dry_run_names_the_version_of_each_changed_file(self):
+        self.two_versions()
+        history = build_project(self.conn, self.APART, self.ws, "GAME")
+        self.assertEqual(self.changed(format_project(history)), [
+            "added GAME.PAS (version 1 of 2)", "added LIB.PAS (version 1 of 3)",
+            "changed GAME.PAS (version 2 of 2)", "changed LIB.PAS (version 3 of 3)", "added LOOSE.PAS",
+        ])
+
+    def test_the_commit_message_names_them_too(self):
+        self.two_versions()
+        history = build_project(self.conn, self.APART, self.ws, "GAME")
+        repo = write_projects(self.conn, self.APART, self.ws, [history], Path(self._tmp.name) / "out")["projects"]["GAME"]
+        self.assertEqual(self.changed(git(repo, "log", "-1", "--format=%B", "main")), [
+            "changed GAME.PAS (version 2 of 2)", "changed LIB.PAS (version 3 of 3)", "added LOOSE.PAS",
+        ])
+
+
 class Branches(ProjectCase):
     def test_the_longest_lineage_is_main_and_the_others_are_variants(self):
         a = self.program("T/A.RAR!/G/GAME.PAS", "program game; { a }\r\n")
