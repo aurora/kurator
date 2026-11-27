@@ -3,13 +3,12 @@
 import html
 import re
 import struct
-import zlib
 from collections import Counter
 
+from .png import MAX_PIXELS, write_png
 from .textcodec import DEFAULT_ENCODING, reading_text
 
 MAX_TEXT_BYTES = 1_000_000
-MAX_PIXELS = 4_000_000
 _ANSI_MAX_ROWS = 2000
 _ANSI_COLS = 80
 _ANSI_SEQ = re.compile(r"\x1b\[([0-9;?]*)([A-Za-z])")
@@ -49,15 +48,6 @@ def is_previewable_image(data: bytes) -> bool:
     return image_type(data) is not None or is_pcx(data)
 
 
-def _png(width: int, height: int, rgb_rows: list[bytes]) -> bytes:
-    def chunk(kind: bytes, body: bytes) -> bytes:
-        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
-
-    raw = b"".join(b"\0" + row for row in rgb_rows)
-    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
-    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b"")
-
-
 def _pcx_unpack(data: bytes, needed: int) -> bytes:
     output = bytearray()
     pos = 128
@@ -92,7 +82,7 @@ def pcx_to_png(data: bytes) -> bytes | None:
         for y in range(height):
             line = raster[y * per_line:y * per_line + width]
             rows.append(b"".join(palette[v * 3:v * 3 + 3] for v in line))
-        return _png(width, height, rows)
+        return write_png(width, height, rows)
     if bits == 8 and planes == 3:
         raster = _pcx_unpack(data, per_line * 3 * height)
         rows = []
@@ -102,7 +92,7 @@ def pcx_to_png(data: bytes) -> bytes | None:
             green = raster[base + per_line:base + per_line + width]
             blue = raster[base + 2 * per_line:base + 2 * per_line + width]
             rows.append(bytes(c for triple in zip(red, green, blue) for c in triple))
-        return _png(width, height, rows)
+        return write_png(width, height, rows)
     if bits == 1 and 1 <= planes <= 4:
         palette = data[16:64] if planes > 1 else b"\0\0\0\xff\xff\xff" + b"\0" * 42
         raster = _pcx_unpack(data, per_line * planes * height)
@@ -117,7 +107,7 @@ def pcx_to_png(data: bytes) -> bytes | None:
                     value |= ((packed >> (7 - x % 8)) & 1) << plane
                 row += palette[value * 3:value * 3 + 3]
             rows.append(bytes(row))
-        return _png(width, height, rows)
+        return write_png(width, height, rows)
     return None
 
 

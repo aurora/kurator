@@ -204,6 +204,7 @@ one is reported clearly. `tests/test_tools.py` checks that the two agree.
 | `src/kurator/publishers.py` | The publisher list from configuration and catalog, and candidates from the owner's markings (ADR-0021) |
 | `src/kurator/gaps.py` | Contents the catalog could not name, grouped by extension |
 | `src/kurator/preview.py` | Render legacy formats safely |
+| `src/kurator/png.py` | Writes a PNG |
 | `src/kurator/review.py` | Local web UI, put together: the routes (address to method), the `App` class made of the page mixins, `create_server` |
 | `src/kurator/review_server.py` | The HTTP side of the UI: 127.0.0.1 only, host and origin checks, security headers, static files, images (ADR-0007) |
 | `src/kurator/review_queries.py` | What the review pages read from the catalog: lineages with their state, members of one. No HTML |
