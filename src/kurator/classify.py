@@ -119,13 +119,13 @@ def _run_file(workspace: Path, conn: sqlite3.Connection, log) -> None:
                 ["file", "-b", "-f", listing.name], capture_output=True, text=True, errors="replace",
             ).stdout.splitlines()
         if len(mimes) != len(batch) or len(descriptions) != len(batch):
-            raise RuntimeError("file lieferte unerwartet viele Zeilen")
+            raise RuntimeError("`file` returned an unexpected number of lines")
         conn.executemany(
             "UPDATE blob SET mime=?, description=? WHERE hash=?",
             zip(mimes, [d[:200] for d in descriptions], batch),
         )
         conn.commit()
-        log(f"  Dateityp bestimmt: {start + len(batch)}/{len(hashes)}")
+        log(f"  file types determined: {start + len(batch)}/{len(hashes)}")
 
 
 def _identity_regex(names: list[str]) -> re.Pattern | None:
