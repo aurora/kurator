@@ -12,7 +12,7 @@ Template: Status · Context · Decision · Consequences · Alternatives · Relat
 | [0003](0003-only-checksums-prove-integrity.md) | Only checksums prove integrity; salvage per file | Accepted |
 | [0004](0004-human-decisions-separate-from-derived-data.md) | Human decisions separate from derived data | Accepted |
 | [0005](0005-version-lineages-from-content.md) | Version lineages from content, not from names or media labels | Accepted; ordering amended by ADR-0010 |
-| [0006](0006-generate-git-repositories-and-defer-layout.md) | Generate git repositories; defer monorepo or multirepo | Accepted (principle); layout deferred |
+| [0006](0006-generate-git-repositories-and-defer-layout.md) | Generate git repositories; defer monorepo or multirepo | Accepted (principle); layout amended by ADR-0029 |
 | [0007](0007-local-web-ui-on-the-standard-library.md) | Local web UI on the Python standard library | Accepted; rule on packages amended by ADR-0024 |
 | [0008](0008-generic-core-with-per-archive-configuration.md) | Generic core with per-archive configuration | Accepted |
 | [0009](0009-optional-ai-after-rules-and-never-for-sensitive-content.md) | Optional AI, after rules, never for sensitive content | Accepted (principle); not implemented |
@@ -33,8 +33,10 @@ Template: Status · Context · Decision · Consequences · Alternatives · Relat
 | [0024](0024-third-party-packages-are-allowed-inside-the-distrobox.md) | Third-party packages are allowed, installed only by the setup script into the distrobox | Accepted |
 | [0025](0025-raw-name-bytes-come-from-a-listing-under-two-encodings.md) | Raw name bytes come from a listing under two encodings | Accepted |
 | [0026](0026-chardet-proposes-encodings-for-texts-and-never-decides.md) | chardet proposes encodings for texts and never decides | Accepted |
-| [0027](0027-git-export-of-projects-snapshots-per-program-version-libraries-apart.md) | Git export of projects: a snapshot per program version, libraries as repositories of their own | Accepted; programs without a header amended by ADR-0028 |
+| [0027](0027-git-export-of-projects-snapshots-per-program-version-libraries-apart.md) | Git export of projects: a snapshot per program version, libraries as repositories of their own | Accepted; amended by ADR-0028, ADR-0029 and ADR-0030 |
 | [0028](0028-programs-without-a-header-are-exported-as-projects-and-marked.md) | Programs without a header are exported as projects, and marked | Accepted |
+| [0029](0029-the-layout-of-the-project-export-is-chosen-per-export.md) | The layout of the project export is chosen per export: repositories or a monorepo | Accepted |
+| [0030](0030-the-owner-names-or-excludes-projects-on-the-lineage-page.md) | The owner names or excludes a project on the lineage page | Accepted |
 
 ## Numbering
 

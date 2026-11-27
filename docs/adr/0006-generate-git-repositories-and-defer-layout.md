@@ -1,6 +1,6 @@
 # ADR-0006 — Generate git repositories; defer monorepo or multirepo
 
-- Status: Accepted (principle); layout deferred
+- Status: Accepted (principle); the layout is chosen per export, amended by ADR-0029
 - Date: 2026-11-04
 - Deciders: Harald Lapp (owner)
 
