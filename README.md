@@ -88,6 +88,8 @@ bin/kurator review
 | `decisions export FILE` | Backs up everything you decided, named or confirmed: decisions, markings, rules, placements, names, publishers, encoding choices, name choices and exceptions. Most are keyed by content hash. |
 | `decisions import FILE` | Restores them, also into a rebuilt catalog. Every entry is checked, one that is not valid is skipped and counted, and importing again changes nothing. |
 
+The [guide](docs/GUIDE.md) explains the review, markings and outputs.
+
 Lists show a preview next to them on wide screens. Click a row or use `j` and `k` to move.
 
 Use the year bar and filters above a list to narrow it by period, or to find files without a date and
@@ -100,6 +102,7 @@ published. A decisions export contains hashes, your notes, names, folder paths a
 
 ## Documentation
 
+- [Guide](docs/GUIDE.md): how to work with Kurator, from sources to reviewed authorship and output
 - [AGENTS.md](AGENTS.md): how to work on this project
 - [Implementation plan](docs/IMPLEMENTATION_PLAN.md): status and next steps
 - [Architecture decisions](docs/adr/README.md): what was decided and why

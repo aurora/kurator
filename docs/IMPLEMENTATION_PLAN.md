@@ -201,7 +201,7 @@ Optional and only for what rules cannot settle (ADR-0009).
 - [ ] More containers: disk images (ADF, DSK, IMG), InstallShield `.Z`, and PKLITE or LZEXE packed programs.
 - [x] A clear message when a tool is missing: `kurator check`, and a check before `scan`, `salvage`, `classify` and `export-git`.
 - [ ] Installation beyond Distrobox: `scripts/install-tools.sh` covers Fedora only. Other distributions and macOS are open.
-- [ ] Documentation for users, with screenshots that contain no private data.
+- [ ] Documentation for users, with screenshots that contain no private data. The text is there: [GUIDE.md](GUIDE.md); screenshots are missing.
 
 ## Known defects
 
