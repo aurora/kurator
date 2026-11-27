@@ -186,6 +186,17 @@ sensitive places, damaged files and files without authorship are left out. `DEPE
 commit names what is not in the repository. The repositories are for reading the history; to build a program,
 restore it.
 
+Give several names at once to write libraries they share only once. If you prefer one repository for
+everything, choose the monorepo:
+
+```bash
+bin/kurator export-git NAME --project --layout mono --out export/mono-first-try
+```
+
+It writes `monorepo` below the folder, with `libraries/NAME/main` and `projects/NAME/main`, variants beside
+`main`, and one common history in date order. A history keeps the order of its versions, so the dates of the
+common log are not always ascending. Which layout suits you better can be decided for each export.
+
 `bin/kurator apps` reports which programs have all their parts.
 
 ### Restore a program

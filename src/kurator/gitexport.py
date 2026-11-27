@@ -217,13 +217,15 @@ def prepare_target(target: Path) -> tuple[Path, bool]:
     return target, created
 
 
-def commit_stream(commit: Commit, mark: int, who: bytes, files: dict[str, bytes]) -> bytes:
-    """One commit for `git fast-import`, with exactly these files (`deleteall` first), marked so its hash can be
-    read back."""
+def commit_stream(commit: Commit, mark: int, who: bytes, files: dict[str, bytes], folder: str = "") -> bytes:
+    """One commit for `git fast-import`, with exactly these files, marked so its hash can be read back. They
+    replace the whole tree, or with `folder` only what lies in that folder."""
     message = commit.message.encode("utf-8")
     out = bytearray(b"commit refs/heads/" + commit.branch.encode() + b"\nmark :%d\nauthor " % mark + who + b"\ncommitter " + who + b"\n")
-    out += b"data %d\n" % len(message) + message + b"\ndeleteall\n"
+    out += b"data %d\n" % len(message) + message + b"\n"
+    out += b"D " + folder.encode() + b"\n" if folder else b"deleteall\n"
     for path, content in files.items():
+        path = f"{folder}/{path}" if folder else path
         out += b"M 100644 inline " + path.encode() + b"\ndata %d\n" % len(content) + content + b"\n"
     return bytes(out) + b"\n"
 

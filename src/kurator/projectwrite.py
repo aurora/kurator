@@ -35,7 +35,8 @@ def _safe_path(path: str, taken: set[str]) -> str:
     return candidate
 
 
-def _message(conn: sqlite3.Connection, commit: ProjectCommit) -> str:
+def project_message(conn: sqlite3.Connection, commit: ProjectCommit) -> str:
+    """The commit message of one version of a program (ADR-0018, ADR-0027, ADR-0028)."""
     row = conn.execute("SELECT authorship FROM blob WHERE hash=?", (commit.program,)).fetchone()
     decided = conn.execute("SELECT 1 FROM decision WHERE hash=?", (commit.program,)).fetchone() is not None
     origins = sorted({r["logical_path"] for r in conn.execute("SELECT logical_path FROM location WHERE hash=?", (commit.program,))})
@@ -54,7 +55,8 @@ def _message(conn: sqlite3.Connection, commit: ProjectCommit) -> str:
     return "\n".join(lines)
 
 
-def _files(conn, workspace: Path, commit: ProjectCommit, deps: str) -> dict[str, bytes]:
+def project_files(conn, workspace: Path, commit: ProjectCommit, deps: str) -> dict[str, bytes]:
+    """The files of one commit: the tree converted to text, and `DEPENDENCIES.TXT`."""
     taken: set[str] = set()
     files = {}
     filename = commit.filename
@@ -96,8 +98,8 @@ def write_projects(
             for branch, commits in history.branches.items():
                 for commit in commits:
                     count += 1
-                    files = _files(conn, workspace, commit, dependencies_text(commit, library_commits))
-                    shell = Commit(branch, commit.filename, b"", _message(conn, commit), commit.timestamp, "", commit.program)
+                    files = project_files(conn, workspace, commit, dependencies_text(commit, library_commits))
+                    shell = Commit(branch, commit.filename, b"", project_message(conn, commit), commit.timestamp, "", commit.program)
                     who = f"{name} <{address}> {commit.timestamp} +0000".encode("utf-8")
                     stream += commit_stream(shell, count, who, files)
             import_stream(where, created, bytes(stream))

@@ -34,6 +34,7 @@ from .restore import CatalogIndex, find_places, plan_snapshot, write_snapshot
 from .gitexport import build_history, format_dry_run, safe_filename, write_repository
 from .projecthistory import build_project, format_project
 from .projectwrite import write_projects
+from .monorepo import write_monorepo
 from .gaps import GAP_KINDS, format_gaps, gaps_of_kind, undeclared_pascal
 from .report import write_report
 from .textcodec import Texts
@@ -236,6 +237,9 @@ def _cmd_export_git(args, conn, config) -> int:
     status = 0
     if args.project:
         return _export_projects(args, conn, config)
+    if args.layout != "repos":
+        print("--layout is for the export of projects: add --project.")
+        return 1
     for name in args.names:
         try:
             history = build_history(conn, config, args.workspace, name)
@@ -278,11 +282,15 @@ def _export_projects(args, conn, config) -> int:
     built = [p for p in built if p.branches]
     if not built:
         return 1
+    write = write_monorepo if args.layout == "mono" else write_projects
     try:
-        done = write_projects(conn, config, args.workspace, built, args.out)
+        done = write(conn, config, args.workspace, built, args.out)
     except ValueError as error:
         print(error)
         return 1
+    if args.layout == "mono":
+        print(f"wrote {done['repository']} ({done['commits']} commits in {done['folders']} folders)")
+        return 0
     for name, place in done["projects"].items():
         print(f"{name}: wrote {place} ({done['commits'][name]} commits)")
     for library, place in done["libraries"].items():
@@ -520,6 +528,8 @@ def main(argv: list[str] | None = None) -> int:
     export.add_argument("names", nargs="+", metavar="NAME", help="lineage name, for example GRIDLIB")
     export.add_argument("--out", type=Path, default=Path("export"), help="directory for the repositories (must not hold them yet)")
     export.add_argument("--project", action="store_true", help="the history of a program with what it was built from (ADR-0027), below OUT/projects and OUT/libraries")
+    export.add_argument("--layout", choices=("repos", "mono"), default="repos",
+                        help="with --project: a repository each (repos), or one for all in OUT/monorepo (mono, ADR-0029)")
     export.add_argument("--dry-run", action="store_true", help="show the commits and what is left out, write nothing")
     export.set_defaults(handler=_cmd_export_git)
     apps = commands.add_parser("apps", help="report: where the units of each program are, and what is missing")

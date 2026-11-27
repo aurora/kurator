@@ -80,7 +80,7 @@ bin/kurator review
 | `ai plan\|check\|suggest\|show` | Optional AI suggestions for authorship: what would be sent, test the provider, ask, open the suggestions. Needs an `[ai]` section. |
 | `apps` | Report: where the units, includes and objects of each program are, and what is missing. |
 | `coverage` | Report: how far kinds, authorship and credit documents settle the catalog, and where the rest lies. |
-| `export-git NAME…` | Writes a git repository per lineage name, one commit per version. |
+| `export-git NAME…` | Writes a git repository per lineage name, one commit per version. With `--project`, program histories with their libraries, as repositories or as one monorepo (`--layout mono`). |
 | `restore NAME` | Writes one application as found, with the original bytes and a manifest. |
 | `tidy rules\|packages\|libraries\|publishers\|confirm N\|undo N\|build` | The tidy archive: proposals to confirm, then a generated tree with `build --out DIR`. |
 | `encodings` | Report: how texts are read, where rules disagree, and where UTF-8 is likely, with rules to copy. See `[encoding]` in `kurator.example.toml`. |

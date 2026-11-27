@@ -68,6 +68,10 @@ distrobox enter kurator -- python3 -I tests/test_projecthistory.py
 ```
 
 ```bash
+distrobox enter kurator -- python3 -I tests/test_monorepo.py
+```
+
+```bash
 distrobox enter kurator -- python3 -I tests/test_buildability.py
 ```
 
@@ -168,6 +172,7 @@ one is reported clearly. `tests/test_tools.py` checks that the two agree.
 | `src/kurator/gitexport.py` | Git repositories from lineages: one commit per version, written with fast-import (ADR-0018) |
 | `src/kurator/projecthistory.py` | The history of a project: one commit per version of the program file, with the snapshot of `restore` (ADR-0027). Builds the list of commits, their trees and their dependencies, writes nothing |
 | `src/kurator/projectwrite.py` | Writes the repositories of projects: libraries first, then each project with `DEPENDENCIES.TXT` naming the library commits (ADR-0027) |
+| `src/kurator/monorepo.py` | Writes the same histories into one repository, a folder per history, merged by date (ADR-0029) |
 | `src/kurator/buildability.py` | Report: where the units, includes and objects of each program are, and what is missing |
 | `src/kurator/restore.py` | Restore an application folder with the original bytes and a manifest (ADR-0019) |
 | `src/kurator/coverage.py` | Report: how far kinds, authorship and credit documents settle the catalog, and where the rest lies |

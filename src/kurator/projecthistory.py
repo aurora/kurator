@@ -7,6 +7,7 @@ catalog. Dates, the choice of lineages and what is left out follow the single-fi
 
 import sqlite3
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -29,6 +30,7 @@ class Dependency:
     name: str
     hash: str = ""
     detail: str = ""  # for a library: the branch and version; otherwise the reason or the sentence of the gap
+    branch: str = ""  # for a library
 
 
 @dataclass
@@ -237,7 +239,8 @@ def build_project(
                 library = None if entry.how == "program" else libraries.find(entry.rel, entry.hash)
                 if library:
                     used.add(library[0])
-                    dependencies.append(Dependency("library", library[0], entry.hash, f"{library[1]}, version {library[2]} of {library[3]}"))
+                    version = f"{library[1]}, version {library[2]} of {library[3]}"
+                    dependencies.append(Dependency("library", library[0], entry.hash, version, library[1]))
                     continue
                 why = exported.reason(entry.hash)
                 if why:
@@ -275,13 +278,19 @@ def _dependency_summary(dependencies: list[Dependency]) -> str:
     return "; ".join(parts)
 
 
-def dependencies_text(commit: ProjectCommit, library_commits: dict[str, dict[str, str]] | None = None) -> str:
+def dependencies_text(
+    commit: ProjectCommit, library_commits: dict[str, dict[str, str]] | None = None,
+    folder_of_library: Callable[[str, str], str] | None = None,
+) -> str:
     """The content of `DEPENDENCIES.TXT` for one commit. Everything the program used that is not a file of the
     tree is named here, so the list stays complete for what is left out. `library_commits` maps a library name
-    and the hash of one of its contents to the commit that holds it, once the libraries are written."""
+    and the hash of one of its contents to the commit that holds it, once the libraries are written. In one
+    repository (ADR-0029) `folder_of_library` gives the folder of a library branch instead: a library is then
+    named by folder, version and original, without a commit."""
     lines = [f"Dependencies of {commit.program[:12]} (version {commit.number} of {commit.total})", ""]
+    apart = "a folder of their own" if folder_of_library else "a repository of their own"
     groups = (
-        ("library", "Own libraries (a repository of their own)"), ("third-party", "Third-party, not exported"),
+        ("library", f"Own libraries ({apart})"), ("third-party", "Third-party, not exported"),
         ("not exported", "Not exported"), ("standard", "Standard units, not exported"), ("not found", "Not found"),
     )
     for kind, title in groups:
@@ -289,8 +298,11 @@ def dependencies_text(commit: ProjectCommit, library_commits: dict[str, dict[str
         if found:
             lines.append(title + ":")
             for d in found:
+                name, detail = d.name, d.detail
                 held = (library_commits or {}).get(d.name, {}).get(d.hash)
-                lines.append("  " + "  ".join(x for x in (d.name, d.hash, d.detail, f"commit {held}" if held else "") if x))
+                if folder_of_library and d.kind == "library":
+                    name, detail = folder_of_library(d.name, d.branch), detail.removeprefix(f"{d.branch}, ")
+                lines.append("  " + "  ".join(x for x in (name, d.hash, detail, f"commit {held}" if held else "") if x))
             lines.append("")
     if len(lines) == 2:
         lines.append("Nothing besides the files in this tree.")
