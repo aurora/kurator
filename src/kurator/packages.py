@@ -12,12 +12,10 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from .aigate import Candidate
-from .classify import text_authorship
+from .classify import document_authorship
 from .config import Config
 from .decisions import decide
 from .paths import SEPARATOR, containers_of, folder_of, split_place
-
-_ORDER = ("own", "group", "third_party")
 
 
 @dataclass
@@ -78,17 +76,6 @@ def _nearest(scope: tuple) -> tuple:
     return (0 if container is None else container.count(SEPARATOR) + 1, len(scope[2]))
 
 
-def _document_value(conn: sqlite3.Connection, doc_hash: str, config: Config) -> str | None:
-    texts = [
-        row["text"]
-        for row in conn.execute(
-            "SELECT text FROM annotation WHERE hash=? AND meaning IN ('owner','author')", (doc_hash,)
-        )
-    ]
-    values = {text_authorship(text, config) for text in texts}
-    return next((value for value in _ORDER if value in values), None)
-
-
 def _name_of(conn: sqlite3.Connection, digest: str) -> str:
     row = conn.execute("SELECT MIN(name) AS name FROM location WHERE hash=?", (digest,)).fetchone()
     return (row["name"] if row else None) or digest[:12]
@@ -107,7 +94,7 @@ def _reach(conn: sqlite3.Connection, config: Config, with_evidence: bool) -> tup
             scope = _scope_of(row["source"], row["logical_path"])
             docs_in_scope[scope].add(row["hash"])
             scopes[(scope[0], scope[1])][scope] = True
-    values = {doc: _document_value(conn, doc, config) for doc in documents}
+    values = {doc: document_authorship(conn, doc, config) for doc in documents}
     skip = {r["hash"] for r in conn.execute("SELECT hash FROM decision")}
     skip |= {r["hash"] for r in conn.execute("SELECT hash FROM annotation WHERE meaning IN ('owner','author')")}
     skip |= {r["hash"] for r in conn.execute("SELECT hash FROM blob WHERE kind='damaged'")}
@@ -143,7 +130,8 @@ def find_offers(conn: sqlite3.Connection, config: Config) -> Offers:
     for digest, docs in sorted(reached.items()):
         if not docs:
             continue
-        if len({values[doc] for doc in docs}) > 1:
+        suggested = {values[doc] for doc in docs}
+        if len(suggested) > 1 or "mixed" in suggested:  # a mixed document proposes nothing (ADR-0031)
             result.conflicts.append(
                 Conflict(digest, _name_of(conn, digest), sorted((d, _name_of(conn, d), values[d]) for d in docs))
             )

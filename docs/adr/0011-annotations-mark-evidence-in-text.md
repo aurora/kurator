@@ -1,6 +1,6 @@
 # ADR-0011 — Annotations mark evidence in text
 
-- Status: Accepted
+- Status: Accepted; how `owner` and `author` count amended by ADR-0031
 - Date: 2026-11-05
 - Deciders: Harald Lapp (owner)
 

@@ -56,17 +56,28 @@ name and similar content. Versions that merely share a name end up in separate l
 
 ### Where a proposal comes from
 
-1. Notices in the file, such as copyright lines or "written by". A name of yours proposes `own`, a group
-   name `group`, any other name `third_party`.
+1. Notices in the file, such as copyright lines or "written by".
 2. Your markings in the file (see below). They replace what the notices say for that file.
 3. Neighbourhood: source code without a proposal that lies beside your own code, or shares a lineage with
    it, becomes `probably own`.
+
+Names found in notices or markings give the proposal:
+
+| They name | Proposal |
+|---|---|
+| only you | `own` |
+| only a group of yours, or you and a group | `group` (**Shared**) |
+| only others | `third_party` |
+| you or your group, and also others | `mixed` (**Mixed names**): open until you decide, and not exported |
+
+A notice may count a line as someone else's although it is yours or names nobody, for example an unknown
+spelling of your name. Add the spelling to `[identity] names`, mark the text, or decide the file.
 
 ### The states of a lineage
 
 | State | Meaning |
 |---|---|
-| Conflict | Open versions point to you or your group, and to someone else. |
+| Conflict | Open versions point to you or your group, and to someone else, in one file or across versions. |
 | Probably own | Found beside or related to your code, with no notice of its own. |
 | Group | A group of yours is named. The buttons call this **Shared**. |
 | Unknown | Nothing points anywhere. |
@@ -106,9 +117,9 @@ Select text in a file, choose a meaning and press **Mark selection** (key `a` ju
 
 If only one of owner and author is named, mark that one.
 
-At present `owner` and `author` act alike: if any marked name is yours, the proposal is `own`; otherwise a
-group name gives `group`; otherwise `third_party`. So a file with a company as owner and you as author is
-proposed as yours. Check such files, and decide them yourself if the rights are not yours.
+An owner outranks an author: if a file has an `owner` marking, only the owners count, and otherwise the
+authors. So a company marked as owner makes the file third-party code, even if you wrote it. One marking
+that names you and someone else counts as yours, so mark each name on its own.
 
 ### Rules: the same evidence in many files
 

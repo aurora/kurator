@@ -17,13 +17,13 @@ Template: Status · Context · Decision · Consequences · Alternatives · Relat
 | [0008](0008-generic-core-with-per-archive-configuration.md) | Generic core with per-archive configuration | Accepted |
 | [0009](0009-optional-ai-after-rules-and-never-for-sensitive-content.md) | Optional AI, after rules, never for sensitive content | Accepted (principle); not implemented |
 | [0010](0010-notice-years-as-marked-date-estimates.md) | Notice years as marked date estimates | Accepted |
-| [0011](0011-annotations-mark-evidence-in-text.md) | Annotations mark evidence in text | Accepted |
+| [0011](0011-annotations-mark-evidence-in-text.md) | Annotations mark evidence in text | Accepted; amended by ADR-0031 |
 | [0012](0012-rules-from-annotations-propose-in-bulk.md) | Rules from annotations propose in bulk | Accepted |
 | [0013](0013-ask-for-evidence-when-deciding-against-a-proposal.md) | Ask for evidence when deciding against a proposal | Accepted |
 | [0014](0014-file-type-detection-is-data-and-modules.md) | File type detection is data and modules, not fixed code | Accepted |
 | [0015](0015-ai-suggestions-quote-their-evidence-through-any-provider.md) | AI suggestions quote their evidence, through any provider | Accepted; answer format amended by ADR-0016 |
-| [0016](0016-the-model-finds-quotes-and-kurator-derives-the-value.md) | The model finds quotes, Kurator derives the value | Accepted |
-| [0017](0017-package-credit-proposes-authorship-for-the-files-around-it.md) | Package credit proposes authorship for the files around it | Accepted |
+| [0016](0016-the-model-finds-quotes-and-kurator-derives-the-value.md) | The model finds quotes, Kurator derives the value | Accepted; amended by ADR-0031 |
+| [0017](0017-package-credit-proposes-authorship-for-the-files-around-it.md) | Package credit proposes authorship for the files around it | Accepted; amended by ADR-0031 |
 | [0018](0018-git-export-one-commit-per-lineage-version.md) | Git export: one commit per lineage version | Accepted |
 | [0019](0019-restore-an-application-folder-with-the-original-bytes.md) | Restore an application folder with the original bytes | Accepted |
 | [0020](0020-the-tidy-archive-is-a-generated-tree-from-confirmed-placements.md) | The tidy archive is a generated tree from confirmed placements | Accepted |
@@ -37,6 +37,7 @@ Template: Status · Context · Decision · Consequences · Alternatives · Relat
 | [0028](0028-programs-without-a-header-are-exported-as-projects-and-marked.md) | Programs without a header are exported as projects, and marked | Accepted |
 | [0029](0029-the-layout-of-the-project-export-is-chosen-per-export.md) | The layout of the project export is chosen per export: repositories or a monorepo | Accepted |
 | [0030](0030-the-owner-names-or-excludes-projects-on-the-lineage-page.md) | The owner names or excludes a project on the lineage page | Accepted |
+| [0031](0031-an-owner-outranks-an-author-and-mixed-names-stay-open.md) | An owner outranks an author, and foreign names beside yours stay open | Accepted |
 
 ## Numbering
 

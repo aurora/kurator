@@ -63,8 +63,9 @@ class PackagePages:
             for c in conflicts[:SHOWN_CONFLICTS]
         )
         return (
-            f'<h2>Conflicts ({len(conflicts)})</h2><p class="muted">Credit documents that reach these contents disagree. '
-            f'None of them is offered until the documents agree, or you decide the content yourself.</p>'
+            f'<h2>Conflicts ({len(conflicts)})</h2><p class="muted">Credit documents that reach these contents disagree, '
+            f'or one names you and others. None of these contents is offered until the documents agree, or you decide '
+            f'the content yourself.</p>'
             f'<div class="tablewrap"><table>{rows}</table></div>'
         )
 

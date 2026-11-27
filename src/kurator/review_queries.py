@@ -21,6 +21,7 @@ def family_rows(conn: sqlite3.Connection, usage: Counter) -> list[dict]:
                   SUM(d.hash IS NULL AND b.proposal IS 'likely_own') AS likely,
                   SUM(d.hash IS NULL AND b.proposal IS 'group') AS grp,
                   SUM(d.hash IS NULL AND b.proposal IS 'third_party') AS third,
+                  SUM(d.hash IS NULL AND b.proposal IS 'mixed') AS mixed,
                   GROUP_CONCAT(DISTINCT d.authorship) AS decisions
            FROM family f JOIN family_member m ON m.family_id=f.id JOIN blob b ON b.hash=m.hash
            LEFT JOIN decision d ON d.hash=m.hash
@@ -46,7 +47,7 @@ def family_state(row: dict) -> str:
     if row["decided"] == row["versions"]:
         return "decided"
     mine = row["own"] + row["likely"] + row["grp"]
-    if row["third"] and mine:
+    if row["mixed"] or (row["third"] and mine):
         return "conflict"
     if row["own"]:
         return "own"

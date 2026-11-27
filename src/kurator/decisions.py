@@ -32,12 +32,13 @@ def decide(conn: sqlite3.Connection, hashes: list[str], authorship: str, note: s
 
 
 def contradicted(conn: sqlite3.Connection, hashes: list[str], authorship: str) -> list[str]:
-    """The contents whose proposal this decision would overrule (ADR-0013). "Probably own" agrees with own."""
+    """The contents whose proposal this decision would overrule (ADR-0013). "Probably own" agrees with own, and
+    "mixed" takes no side (ADR-0031)."""
     found = []
     for digest in hashes:
         row = conn.execute("SELECT proposal FROM blob WHERE hash=?", (digest,)).fetchone()
         proposal = row["proposal"] if row else None
-        if proposal is None or proposal == authorship or (proposal == "likely_own" and authorship == "own"):
+        if proposal in (None, "mixed") or proposal == authorship or (proposal == "likely_own" and authorship == "own"):
             continue
         found.append(digest)
     return found

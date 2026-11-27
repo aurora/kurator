@@ -103,9 +103,11 @@ class AnnotatedOwners(AnnotationCase):
         self.mark("1991", "year")
         self.assertEqual(self.owners(), set())
 
-    def test_precedence_own_then_group_then_other(self):
-        self.assertEqual(authorship_from_owners({"other", "group", "own"}), "own")
-        self.assertEqual(authorship_from_owners({"other", "group"}), "group")
+    def test_names_of_the_owner_beside_others_stay_open(self):
+        self.assertEqual(authorship_from_owners({"other", "group", "own"}), "mixed")
+        self.assertEqual(authorship_from_owners({"other", "group"}), "mixed")
+        self.assertEqual(authorship_from_owners({"group", "own"}), "group")
+        self.assertEqual(authorship_from_owners({"own"}), "own")
         self.assertEqual(authorship_from_owners({"other"}), "third_party")
         self.assertIsNone(authorship_from_owners(set()))
 

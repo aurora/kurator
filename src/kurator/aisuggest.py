@@ -16,7 +16,7 @@ from .aiclient import AiError, AiQuotaError
 from .aigate import SENDABLE_KINDS, Candidate, gate_content
 from .annotations import MAX_MARKED, add_annotation
 from .textcodec import encoding_of
-from .classify import text_authorship
+from .classify import texts_authorship
 from .config import Config
 
 PROMPT_VERSION = 1
@@ -120,12 +120,8 @@ def verify_quotes(head: str, quotes: list[str]) -> list[Quote]:
 
 
 def derive_value(texts: list[str], config: Config) -> str | None:
-    """own before group before third_party, by the owner's names. None if there is no quote."""
-    values = {text_authorship(text, config) for text in texts}
-    for value in ("own", "group", "third_party"):
-        if value in values:
-            return value
-    return None
+    """What the quotes name together, by the owner's names (ADR-0016, ADR-0031). None if there is no quote."""
+    return texts_authorship(texts, config)
 
 
 def unasked(conn: sqlite3.Connection, candidates: list[Candidate], model: str) -> list[Candidate]:

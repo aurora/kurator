@@ -143,25 +143,44 @@ def _owner_of(line: str, own: re.Pattern | None, group: re.Pattern | None) -> st
 
 
 def authorship_from_owners(owners: set[str]) -> str | None:
-    if "own" in owners:
-        return "own"
+    """The value of the names that count (ADR-0031). The owner or a group of theirs together with others is
+    "mixed": it stays open until the owner decides."""
+    if owners & {"own", "group"} and "other" in owners:
+        return "mixed"
     if "group" in owners:
         return "group"
+    if "own" in owners:
+        return "own"
     if "other" in owners:
         return "third_party"
     return None
 
 
 def annotated_owners(conn: sqlite3.Connection, digest: str, own: re.Pattern | None, group: re.Pattern | None) -> set[str]:
-    """Owners named in the markings of a human. They replace what the heuristic found in the same file."""
-    rows = conn.execute("SELECT text FROM annotation WHERE hash=? AND meaning IN ('owner','author')", (digest,))
-    return {_owner_of(row["text"], own, group) for row in rows}
+    """Owners named in the markings of a human. They replace what the heuristic found in the same file. If an
+    `owner` is marked, only those markings count, and otherwise the `author` markings (ADR-0031)."""
+    rows = conn.execute(
+        "SELECT meaning, text FROM annotation WHERE hash=? AND meaning IN ('owner','author')", (digest,)
+    ).fetchall()
+    counted = [row for row in rows if row["meaning"] == "owner"] or rows
+    return {_owner_of(row["text"], own, group) for row in counted}
+
+
+def texts_authorship(texts: list[str], config: Config) -> str | None:
+    """The authorship that these texts, each naming an owner or author, propose together."""
+    own, group = _identity_regex(config.names), _identity_regex(config.groups)
+    return authorship_from_owners({_owner_of(text, own, group) for text in texts})
+
+
+def document_authorship(conn: sqlite3.Connection, digest: str, config: Config) -> str | None:
+    """What the markings of one content propose."""
+    own, group = _identity_regex(config.names), _identity_regex(config.groups)
+    return authorship_from_owners(annotated_owners(conn, digest, own, group))
 
 
 def text_authorship(text: str, config: Config) -> str | None:
     """The authorship that a text naming an owner or author proposes."""
-    owner = _owner_of(text, _identity_regex(config.names), _identity_regex(config.groups))
-    return authorship_from_owners({owner})
+    return texts_authorship([text], config)
 
 
 def apply_annotation_authorship(conn: sqlite3.Connection, digests: list[str], config: Config) -> None:

@@ -1,6 +1,6 @@
 # ADR-0017 — Package credit proposes authorship for the files around it
 
-- Status: Accepted
+- Status: Accepted; the order of values amended by ADR-0031
 - Date: 2026-11-07
 - Deciders: Harald Lapp (owner)
 

@@ -18,8 +18,8 @@ GROUPS = {
     "text": "text and documents", "image": "images", "music": "music", "font": "fonts", "config": "config",
     "archive": "archives", "backup": "backups",
 }
-STATUSES = ("own", "group", "likely own", "third-party", "unknown")
-_STATUS = {"own": "own", "group": "group", "likely_own": "likely own", "third_party": "third-party"}
+STATUSES = ("own", "group", "likely own", "third-party", "mixed", "unknown")
+_STATUS = {"own": "own", "group": "group", "likely_own": "likely own", "third_party": "third-party", "mixed": "mixed"}
 
 
 def group_of(kind: str | None) -> str:

@@ -61,7 +61,7 @@ td.acts { white-space: nowrap; }
 .chip { display: inline-block; padding: 0 7px; border-radius: 9px; border: 1px solid currentColor; font-size: 12px; white-space: nowrap; }
 .chip.own { color: var(--own); } .chip.group { color: var(--group); } .chip.likely_own, .chip.likely { color: var(--likely); }
 .chip.third_party, .chip.third { color: var(--third); } .chip.unknown { color: var(--unknown); }
-.chip.conflict { color: var(--conflict); font-weight: 600; } .chip.decided { color: var(--text); }
+.chip.conflict { color: var(--conflict); font-weight: 600; } .chip.mixed { color: var(--conflict); } .chip.decided { color: var(--text); }
 .chip.decided.own { color: var(--own); } .chip.decided.group { color: var(--group); } .chip.decided.third_party { color: var(--third); }
 .chip.decided { font-weight: 600; }
 button, input, select { font: inherit; color: inherit; }

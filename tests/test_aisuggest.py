@@ -109,9 +109,11 @@ class VerifyQuotes(unittest.TestCase):
 
 
 class DeriveValue(unittest.TestCase):
-    def test_own_before_group_before_third_party(self):
-        self.assertEqual(derive_value(["by Jane Doe", "by Borland"], CONFIG), "own")
-        self.assertEqual(derive_value(["the Example Crew", "by Borland"], CONFIG), "group")
+    def test_group_before_own_and_both_with_others_stay_open(self):
+        self.assertEqual(derive_value(["by Jane Doe"], CONFIG), "own")
+        self.assertEqual(derive_value(["by Jane Doe", "the Example Crew"], CONFIG), "group")
+        self.assertEqual(derive_value(["by Jane Doe", "by Borland"], CONFIG), "mixed")
+        self.assertEqual(derive_value(["the Example Crew", "by Borland"], CONFIG), "mixed")
         self.assertEqual(derive_value(["by Borland"], CONFIG), "third_party")
         self.assertIsNone(derive_value([], CONFIG))
 

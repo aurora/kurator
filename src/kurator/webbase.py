@@ -4,7 +4,8 @@ import re
 
 HASH = re.compile(r"[0-9a-f]{64}")
 LABELS = {
-    "own": "Own", "group": "Shared", "likely_own": "Probably own", "third_party": "Third-party", None: "Unknown",
+    "own": "Own", "group": "Shared", "likely_own": "Probably own", "third_party": "Third-party",
+    "mixed": "Mixed names", None: "Unknown",
 }
 
 

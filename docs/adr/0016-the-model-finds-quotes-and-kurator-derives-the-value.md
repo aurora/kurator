@@ -1,6 +1,6 @@
 # ADR-0016 — The model finds quotes, Kurator derives the value
 
-- Status: Accepted
+- Status: Accepted; the order of values amended by ADR-0031
 - Date: 2026-11-07
 - Deciders: Harald Lapp (owner)
 

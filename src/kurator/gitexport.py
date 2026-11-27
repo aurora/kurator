@@ -106,6 +106,8 @@ def reason_to_skip(conn, config: Config, member: sqlite3.Row, workspace: Path) -
         return "sensitive path"
     if member["authorship"] == "third_party":
         return "third-party code"
+    if member["authorship"] == "mixed":
+        return "names of the owner and of others, not decided"
     if member["authorship"] not in EXPORTED_AUTHORSHIP:
         return "no authorship"
     if not blob_path(workspace, member["hash"]).is_file():

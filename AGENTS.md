@@ -124,6 +124,10 @@ distrobox enter kurator -- python3 -I tests/test_upgrade.py
 ```
 
 ```bash
+distrobox enter kurator -- python3 -I tests/test_authorship.py
+```
+
+```bash
 bin/kurator review
 ```
 
