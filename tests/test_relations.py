@@ -285,6 +285,34 @@ class Pages(RelationCase):
         self.assertIn("No lineage is called", self.page(**{"with": self.a[0], "name": "<b>nope"}))
         self.assertNotIn("<b>nope", self.page(**{"with": self.a[0], "name": "<b>nope"}))
 
+    def test_the_difference_of_a_proposal_can_be_shown_beside_the_list(self):
+        from kurator.review import PAGES
+        url = f'data-preview-url="/diff-preview?a={self.a[0]}&amp;b={self.b[0]}"'
+        for page in (self.page(), self.card(self.a[0]), self.page(**{"with": self.a[0], "name": "PANELS"})):
+            self.assertIn("data-preview-url=", page)
+        self.assertIn(url, self.page())
+        self.assertIn('id="preview-pane"', self.page())
+        self.assertIn("/diff-preview", PAGES)
+
+    def test_the_fragment_names_both_sides_and_escapes_the_lines(self):
+        c = self.source("MARKUP", routines("c", 0, 40) + "{ <b>bold</b> }\r\n", ("1995-09-01",))
+        fragment = self.app.page_diff_preview(self.conn, {"a": self.a[0], "b": c[0]})
+        self.assertNotIn("<html", fragment)
+        self.assertIn("&lt;b&gt;bold&lt;/b&gt;", fragment)
+        self.assertNotIn("<b>bold", fragment)
+        for part in ("only in CONTROLS", "only in MARKUP", 'class="add"', "Open full page", f"/diff?a={self.a[0]}&amp;b={c[0]}"):
+            self.assertIn(part, fragment)
+        same = self.app.page_diff_preview(self.conn, {"a": self.a[0], "b": self.a[0]})
+        self.assertIn("No differences", same)
+
+    def test_a_choice_returns_to_the_same_address_of_the_list(self):
+        """The list remembers the selected proposal by its address, so the way back must not change it."""
+        import html, re
+        for query, expected in (({}, "/relations"), ({"kind": "copy"}, "/relations?kind=copy"),
+                                ({"kind": "copy", "page": "1"}, "/relations?kind=copy")):
+            backs = set(re.findall(r'name="back" value="([^"]*)"', self.page(**query)))
+            self.assertEqual({html.unescape(b) for b in backs}, {expected}, query)
+
     def test_bad_input_is_refused(self):
         from kurator.webbase import BadRequest
         for form in ({"a": "x", "b": self.b[0], "kind": "same"}, {"a": self.a[0], "b": self.a[1], "kind": "same"},

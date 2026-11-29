@@ -29,10 +29,14 @@ main:has(.split) { max-width: none; }
 tr[data-preview] { cursor: pointer; }
 tr[data-preview]:hover { background: var(--bg); }
 tr.selected, tr.selected:hover { background: var(--add); }
+[data-preview-url] { cursor: pointer; }
+.card.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.pane pre.diff { max-height: none; }
+.del-mark { background: var(--del); padding: 0 6px; } .add-mark { background: var(--add); padding: 0 6px; }
 @media (max-width: 1000px) {
   .split { grid-template-columns: minmax(0, 1fr); }
   .pane { display: none; }
-  tr[data-preview] { cursor: auto; }
+  tr[data-preview], [data-preview-url] { cursor: auto; }
 }
 @media (min-width: 1001px) and (max-width: 1500px) {
   .wide-only { display: none; }

@@ -10,7 +10,7 @@ from urllib.parse import urlencode
 
 from .relationchoices import choices, choose, clear, open_candidates
 from .relations import KINDS
-from .review_parts import family_url
+from .review_parts import family_url, split_pane
 from .webbase import BadRequest, safe_back, valid_hash
 
 SHOWN = 50
@@ -61,12 +61,17 @@ class RelationPages:
             + button("Unrelated", "unrelated")
         )
 
+    def _rel_pane(self, a: str, b: str) -> str:
+        """The attribute that makes a card show the difference of two contents in the preview pane."""
+        return f'data-preview-url="/diff-preview?a={a}&amp;b={b}"'
+
     def _rel_candidate(self, candidate, families, back: str) -> str:
         first, second = families[candidate.first_family], families[candidate.second_family]
         used = f"used by {candidate.users_first} and {candidate.users_second} programs"
         folder = ", in a common folder" if candidate.same_folder else ""
         return (
-            f'<div class="card"><p><strong>{self._rel_name(first)}</strong> <span class="muted">({self._rel_span(first)})</span> '
+            f'<div class="card" {self._rel_pane(candidate.first, candidate.second)}>'
+            f'<p><strong>{self._rel_name(first)}</strong> <span class="muted">({self._rel_span(first)})</span> '
             f'and <strong>{self._rel_name(second)}</strong> <span class="muted">({self._rel_span(second)})</span></p>'
             f'<p>Suggested: <span class="chip">{e(KINDS[candidate.kind])}</span> {candidate.similarity:.0%} similar, '
             f'{candidate.containment:.0%} of the smaller file shared, {candidate.shared} lines; {used}{folder}. '
@@ -147,13 +152,13 @@ class RelationPages:
             if f["name"].upper() == wanted.upper() and f["id"] != here["id"] and f["language"] == here["language"]
         ]
         cards = "".join(
-            f'<div class="card"><p><strong>{self._rel_name(f)}</strong> <span class="muted">({self._rel_span(f)})</span> '
+            f'<div class="card" {self._rel_pane(here["rep"], f["rep"])}><p><strong>{self._rel_name(f)}</strong> <span class="muted">({self._rel_span(f)})</span> '
             f'<a href="/diff?a={here["rep"]}&amp;b={f["rep"]}">Compare the newest versions</a></p>'
             f'<p>{self._rel_buttons(here["rep"], f["rep"], here["name"], f["name"], family_url(digest))}</p></div>'
             for f in sorted(found, key=lambda f: f["lineage"])
         ) or f'<p class="muted">No lineage is called {e(wanted)} in the same language.</p>'
         return self.layout("Related", f'<p><a href="{family_url(digest)}">Back to {e(here["name"])}</a></p>'
-                                      f'<h1>Relate {e(here["name"])}</h1>{NOTE}{cards}')
+                                      f'<h1>Relate {e(here["name"])}</h1>{NOTE}{split_pane(cards)}')
 
     def page_relations(self, conn, query) -> str:
         if "with" in query:
@@ -176,7 +181,8 @@ class RelationPages:
 
         def url(**changes) -> str:
             params = {"kind": kind, "all": "1" if everything else "", **changes}
-            return "/relations?" + urlencode({k: v for k, v in params.items() if v})
+            chosen = urlencode({k: v for k, v in params.items() if v})
+            return f"/relations?{chosen}" if chosen else "/relations"
 
         tabs = [("", "All kinds", len(pool))] + [(k, label.capitalize(), counts[k]) for k, label in KINDS.items()]
         links = "".join(
@@ -187,7 +193,7 @@ class RelationPages:
             f'<a href="{e(url(all="", page=""))}">Only own code</a>' if everything
             else f'<a href="{e(url(all="1", page=""))}">Also third-party and unknown code ({len(proposed) - len(own)} more)</a>'
         )
-        back = url(page=str(page))
+        back = url(page=str(page) if page > 1 else "")  # as the list was opened: it finds its place by it
         cards = "".join(self._rel_candidate(c, families, back) for c in shown[(page - 1) * SHOWN:page * SHOWN])
         pager = []
         if page > 1:
@@ -198,7 +204,7 @@ class RelationPages:
         return self.layout("Related", (
             f'<h1>Related lineages</h1><p class="muted">{len(shown)} open proposals about lineages of different names '
             f'that share much code, the most alike first. <a href="/relations?show=decided">Decided: {len(choices(conn))}</a> '
-            f'· {scope}</p>{NOTE}<div class="tabs">{links}</div>{cards or empty}<p>{" · ".join(pager)}</p>'
+            f'· {scope}</p>{NOTE}<div class="tabs">{links}</div>{split_pane((cards or empty) + "<p>" + " · ".join(pager) + "</p>")}'
         ))
 
     def action_relate(self, conn, form) -> str:

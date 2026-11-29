@@ -121,12 +121,29 @@ class BlobPages:
     def page_diff(self, conn, query) -> str:
         first, second = self._hash(query, "a"), self._hash(query, "b")
         family = family_of(conn, second)
-        a_lines = decode_text(self.read_blob(first), encoding_of(conn, first)).split("\n")
-        b_lines = decode_text(self.read_blob(second), encoding_of(conn, second)).split("\n")
         back = f'<p><a href="{family_url(second)}">Back to lineage</a></p>' if family else ""
         head = f'{back}<h1>Comparison{(" of " + e(family["name"])) if family else ""}</h1>'
+        return self.layout("Comparison", head + self._diff(conn, first, second))
+
+    def page_diff_preview(self, conn, query) -> str:
+        """HTML fragment for the preview pane: how two contents differ. All archive content in it is escaped."""
+        first, second = self._hash(query, "a"), self._hash(query, "b")
+        names = []
+        for digest in (first, second):
+            family = family_of(conn, digest)
+            names.append(e(family["name"]) if family else digest[:12])
+        return (
+            f'<p class="pane-open"><a href="/diff?a={first}&amp;b={second}">Open full page</a></p>'
+            f'<h1>{names[0]} and {names[1]}</h1><p class="muted"><span class="del-mark">− only in {names[0]}</span> '
+            f'<span class="add-mark">+ only in {names[1]}</span></p>{self._diff(conn, first, second)}'
+        )
+
+    def _diff(self, conn, first: str, second: str) -> str:
+        """The changed lines from the first content to the second, with a few lines around them."""
+        a_lines = decode_text(self.read_blob(first), encoding_of(conn, first)).split("\n")
+        b_lines = decode_text(self.read_blob(second), encoding_of(conn, second)).split("\n")
         if len(a_lines) + len(b_lines) > DIFF_MAX_LINES:
-            return self.layout("Comparison", head + '<p class="muted">These files are too large to compare.</p>')
+            return '<p class="muted">These files are too large to compare.</p>'
         rows = []
         added = removed = 0
         for line in difflib.unified_diff(a_lines, b_lines, f"{first[:12]}", f"{second[:12]}", lineterm="", n=3):
@@ -138,7 +155,7 @@ class BlobPages:
             rows.append(f'<span class="{kind}">{e(line) or " "}</span>')
         summary = f'<p class="muted">+{added} / −{removed} lines</p>'
         content = f'<pre class="diff">{"".join(rows)}</pre>' if rows else '<p class="muted">No differences in the text.</p>'
-        return self.layout("Comparison", head + summary + content)
+        return summary + content
 
     def action_annotate(self, conn, form) -> str:
         digest = self._hash(form)

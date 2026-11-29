@@ -38,7 +38,7 @@ from .webbase import valid_hash
 # changes the catalog and returns where to go next.
 PAGES = {
     "/": "page_queue", "/family": "page_family", "/blob": "page_blob", "/preview": "page_preview",
-    "/diff": "page_diff", "/browse": "page_browse", "/damaged": "page_damaged", "/decide-check": "page_decide_check",
+    "/diff": "page_diff", "/diff-preview": "page_diff_preview", "/browse": "page_browse", "/damaged": "page_damaged", "/decide-check": "page_decide_check",
     "/encoding": "page_encoding", "/names": "page_names", "/ai": "page_ai", "/packages": "page_packages",
     "/tidy": "page_tidy", "/tidy-publishers": "page_tidy_publishers", "/tidy-libraries": "page_tidy_libraries",
     "/tidy-library": "page_tidy_library", "/tidy-packages": "page_tidy_packages",

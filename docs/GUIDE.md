@@ -152,12 +152,18 @@ pairs of lineages with different names that share much code, on the page **Relat
 lineage page. A proposal shows how much is shared, the dates, which programs use either name, and a link to
 compare the most alike versions. It suggests one of four kinds:
 
+On a wide screen the differences of the selected proposal appear beside the list: click a proposal, or move
+with `j` and `k`. After a choice the list stays where you were.
+
 | Suggestion | Meaning |
 |---|---|
 | renamed copy | almost the same file under two names |
 | successor | the later one grew out of the earlier and took its place |
 | branch | one grew out of the other, and both were in use or changed in the same period |
 | shared code only | some code is common, nothing more is claimed |
+
+For a renamed copy, ask whether the older name got newer versions after the other appeared. If not, the new
+name took over: **Same history**. If both went on, or both are used, it is a branch of the older one.
 
 The suggestions follow simple rules and can be wrong. You choose **Same history**, **branched from** (in either
 direction, then the version it started from) or **Unrelated**, and can take it back. **Relate another** finds a

@@ -11,7 +11,9 @@ document.addEventListener("keydown", (event) => {
 // Preview pane next to the lists. The server escapes all archive content in the fragment.
 (() => {
   const pane = document.getElementById("preview-pane");
-  const rows = [...document.querySelectorAll("tr[data-preview]")];
+  // A row names the content to preview; any other element can give the address of its own fragment.
+  const ROWS = "tr[data-preview], [data-preview-url]";
+  const rows = [...document.querySelectorAll(ROWS)];
   if (!pane || !rows.length) return;
 
   const storageKey = () => {
@@ -40,7 +42,8 @@ document.addEventListener("keydown", (event) => {
     const request = new AbortController();
     pending = request;
     try {
-      const response = await fetch(`/preview?h=${encodeURIComponent(row.dataset.preview)}`, { signal: request.signal });
+      const address = row.dataset.previewUrl || `/preview?h=${encodeURIComponent(row.dataset.preview)}`;
+      const response = await fetch(address, { signal: request.signal });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const html = await response.text();
       if (request.signal.aborted) return;
@@ -58,7 +61,7 @@ document.addEventListener("keydown", (event) => {
   document.addEventListener("click", (event) => {
     if (!paneIsVisible()) return;
     if (event.target.closest("a, button, input, select, form, details, summary")) return;
-    const row = event.target.closest("tr[data-preview]");
+    const row = event.target.closest(ROWS);
     if (row) select(row);
   });
 
@@ -74,9 +77,11 @@ document.addEventListener("keydown", (event) => {
 
   if (paneIsVisible()) {
     const index = remembered();
-    // Scrolling on load would move the decision buttons at the top out of sight.
-    select(rows[Math.min(Number.isNaN(index) ? -1 : index, rows.length - 1)]
-      || document.querySelector("tr[data-default]") || rows[0], { scroll: false });
+    const row = rows[Math.min(Number.isNaN(index) ? -1 : index, rows.length - 1)]
+      || document.querySelector("tr[data-default]") || rows[0];
+    // Scrolling on load would move the decision buttons at the top out of sight. A list of cards that carry
+    // their own buttons is different: after a choice it returns to where the work was.
+    select(row, { scroll: Boolean(row.dataset.previewUrl) && index > 0 });
   }
 })();
 
