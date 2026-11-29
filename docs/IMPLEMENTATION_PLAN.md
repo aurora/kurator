@@ -77,7 +77,7 @@ Generate repositories from the catalog, so they can be rebuilt at any time (ADR-
 - [x] Convert to UTF-8 and LF in repositories (decoded as cp437, a final Ctrl-Z dropped). Original bytes stay in
   the blob store, and each commit names their SHA-256. The encoding must become a setting per source (own ADR).
 - [ ] Related lineages (ADR-0032): Kurator proposes pairs across names, the owner confirms, a branch becomes a git branch. In three stages:
-  1. A text backup beside a source file of the same stem counts as source of that language.
+  1. Done: a text backup beside a source file of the same stem counts as source of that language, if there is exactly one. On a copy of the first archive's catalog 18 contents became source, as a separate count predicted: 9 joined an existing history, 4 formed one together and 5 stand alone; the 47 other backups with such a neighbour are programs, not text. No other proposal changed.
   2. Proposals across names with their evidence, a review page, and the owner's choice (same history, branch, unrelated), so that the thresholds can be checked.
   3. Joined lineages and branches take effect: library and dependency lookup by content, then branches in both layouts.
 - [ ] Place third-party code in a marked folder such as `vendor/`.

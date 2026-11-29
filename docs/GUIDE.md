@@ -42,6 +42,9 @@ bin/kurator classify
 resumed. Damaged files are salvaged as far as possible and flagged; only a checksum counts as proof that a
 file is intact.
 
+A backup such as `X.BAK` counts as a version if it is source code: either its text shows it, or a source file `X`
+of one language lies beside it.
+
 Run `classify` again after changing settings. `bin/kurator report` writes an overview to
 `workspace/report/report.md`.
 

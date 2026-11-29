@@ -135,6 +135,43 @@ class Pipeline(unittest.TestCase):
         self.assertEqual((row["kind"], row["language"]), ("source", "pascal"))
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM family_member").fetchone()[0], 2)
 
+    FRAGMENT = "  total := total + 1;\r\n  WriteLn(total);\r\n"  # nothing in it says which language this is
+
+    def kind_of(self, path):
+        row = self.conn.execute(
+            "SELECT b.kind, b.language FROM blob b JOIN location l ON l.hash=b.hash WHERE l.logical_path=?", (path,)
+        ).fetchone()
+        return row["kind"], row["language"]
+
+    def test_a_text_backup_beside_its_source_takes_the_language_of_that_file(self):
+        self.write("A/COUNT.PAS", OWN_V1)
+        self.write("A/COUNT.BAK", self.FRAGMENT)
+        self.write("B.ZIP", make_zip({"SUB/Tally.inc": "const a = 1;\r\n", "SUB/TALLY.OLD": self.FRAGMENT + " "}))
+        self.run_all()
+        self.assertEqual(self.kind_of("A/COUNT.BAK"), ("source", "pascal"))
+        self.assertEqual(self.kind_of("B.ZIP!/SUB/TALLY.OLD"), ("source", "include"))
+
+    def test_a_backup_without_its_source_beside_it_stays_a_backup(self):
+        self.write("A/COUNT.BAK", self.FRAGMENT)
+        self.write("B/COUNT.PAS", OWN_V1)  # another folder
+        self.write("A/OTHER.PAS", OWN_V2)  # another name
+        self.write("C/TWO.BAK", self.FRAGMENT + "  ")  # two languages beside it: no way to tell
+        self.write("C/TWO.PAS", OWN_V1 + " ")
+        self.write("C/TWO.ASM", "mov ax, 1\r\n")
+        self.write("D/BIN.BAK", bytes(range(256)) * 4)
+        self.write("D/BIN.PAS", FOREIGN)
+        self.run_all()
+        for path in ("A/COUNT.BAK", "C/TWO.BAK"):
+            self.assertEqual(self.kind_of(path), ("backup", None), path)
+        self.assertNotEqual(self.kind_of("D/BIN.BAK")[0], "source")
+
+    def test_a_content_that_also_has_another_name_is_not_taken_for_source_by_a_sibling(self):
+        self.write("A/COUNT.PAS", OWN_V1)
+        self.write("A/COUNT.BAK", self.FRAGMENT)
+        self.write("E/NOTES.DAT", self.FRAGMENT)  # the same content under a name that is no backup
+        self.run_all()
+        self.assertNotEqual(self.kind_of("A/COUNT.BAK")[0], "source")
+
     def test_dos_epoch_date_is_marked_implausible(self):
         import os
         self.write("OLD.TXT", "x")

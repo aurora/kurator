@@ -221,6 +221,29 @@ def _sniff_language(text: str) -> str | None:
     return None
 
 
+def _languages_beside_backups(conn: sqlite3.Connection, config: Config) -> dict[str, str]:
+    """For a content found only under backup names: the language of the source file of the same stem in the same
+    folder, if there is exactly one such language (ADR-0032)."""
+    beside = defaultdict(set)  # (source, folder, stem) -> languages of the source files there
+    backups = defaultdict(list)  # hash -> the places of its backup names
+    other = set()  # contents that also have a name that is no backup name
+    for row in conn.execute("SELECT hash, source, logical_path, name FROM location"):
+        kind, language = config.types.of(_ext(row["name"]))
+        place = (row["source"], row["logical_path"].rsplit("/", 1)[0], _stem(row["name"]))
+        if kind == "backup":
+            backups[row["hash"]].append(place)
+        else:
+            other.add(row["hash"])
+            if kind == "source":
+                beside[place].add(language)
+    found = {}
+    for digest, places in backups.items():
+        languages = {language for place in places for language in beside.get(place, ())}
+        if digest not in other and len(languages) == 1:
+            found[digest] = languages.pop()
+    return found
+
+
 def _analyze_blobs(conn: sqlite3.Connection, workspace: Path, config: Config, log, only: list[str] | None = None) -> None:
     names = defaultdict(Counter)
     for row in conn.execute("SELECT hash, name FROM location"):
@@ -230,6 +253,7 @@ def _analyze_blobs(conn: sqlite3.Connection, workspace: Path, config: Config, lo
     archives = {
         r["hash"] for r in conn.execute("SELECT hash FROM archive WHERE status IN ('ok','partial','encrypted','failed')")
     }
+    beside = _languages_beside_backups(conn, config)
     blobs = conn.execute("SELECT hash, size, mime, encoding FROM blob").fetchall()
     if only is not None:
         wanted = set(only)
@@ -251,8 +275,8 @@ def _analyze_blobs(conn: sqlite3.Connection, workspace: Path, config: Config, lo
         if digest in archives:
             kind = "archive"
             language = None
-        elif text is not None and main_ext in BACKUP_LIKE:
-            sniffed = _sniff_language(text)
+        elif text is not None and (main_ext in BACKUP_LIKE or digest in beside):
+            sniffed = _sniff_language(text) or beside.get(digest)  # the text first, then its neighbour
             if sniffed:
                 kind, language = "source", sniffed
         if kind is None:
