@@ -313,6 +313,18 @@ class Pages(RelationCase):
             backs = set(re.findall(r'name="back" value="([^"]*)"', self.page(**query)))
             self.assertEqual({html.unescape(b) for b in backs}, {expected}, query)
 
+    def test_each_proposal_says_in_words_what_differs(self):
+        for page in (self.page(), self.card(self.a[0])):  # the most alike versions
+            self.assertIn("Only the name differs", page)
+        search = self.page(**{"with": self.a[0], "name": "PANELS"})  # the newest versions: one line apart
+        self.assertIn("1 line only in CONTROLS, 0 lines only in PANELS.", search)
+        body = routines("c", 0, 40) + "procedure <i>;\r\nbegin\r\n  x:=1;\r\nend;\r\n"
+        self.source("EXTRA", body, ("1995-09-01",))
+        find_candidates(self.conn, self.ws)
+        page = self.page()
+        self.assertIn("only in EXTRA", page)
+        self.assertNotIn("<i>", page)
+
     def test_bad_input_is_refused(self):
         from kurator.webbase import BadRequest
         for form in ({"a": "x", "b": self.b[0], "kind": "same"}, {"a": self.a[0], "b": self.a[1], "kind": "same"},

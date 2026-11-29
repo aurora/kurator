@@ -8,6 +8,7 @@ escaped.
 from html import escape as e
 from urllib.parse import urlencode
 
+from .differences import between, sentence
 from .relationchoices import choices, choose, clear, open_candidates
 from .relations import KINDS
 from .review_parts import family_url, split_pane
@@ -65,7 +66,12 @@ class RelationPages:
         """The attribute that makes a card show the difference of two contents in the preview pane."""
         return f'data-preview-url="/diff-preview?a={a}&amp;b={b}"'
 
-    def _rel_candidate(self, candidate, families, back: str) -> str:
+    def _rel_difference(self, conn, a: str, b: str, first, second) -> str:
+        """What differs between the two contents, in words."""
+        found = between(conn, self.workspace, a, b, first["language"], (first["name"], second["name"]))
+        return f'<p>{e(sentence(found, first["name"], second["name"]))}</p>'
+
+    def _rel_candidate(self, conn, candidate, families, back: str) -> str:
         first, second = families[candidate.first_family], families[candidate.second_family]
         used = f"used by {candidate.users_first} and {candidate.users_second} programs"
         folder = ", in a common folder" if candidate.same_folder else ""
@@ -76,6 +82,7 @@ class RelationPages:
             f'<p>Suggested: <span class="chip">{e(KINDS[candidate.kind])}</span> {candidate.similarity:.0%} similar, '
             f'{candidate.containment:.0%} of the smaller file shared, {candidate.shared} lines; {used}{folder}. '
             f'<a href="/diff?a={candidate.first}&amp;b={candidate.second}">Compare the most alike versions</a></p>'
+            f'{self._rel_difference(conn, candidate.first, candidate.second, first, second)}'
             f'<p>{self._rel_buttons(candidate.first, candidate.second, first["name"], second["name"], back)}</p></div>'
         )
 
@@ -135,7 +142,7 @@ class RelationPages:
         return (
             f'<h2>Related lineages</h2>{NOTE if decided or proposed else ""}'
             f'{f"<div class=card><ul class=notes>{listing}</ul></div>" if listing else ""}'
-            f'{"".join(self._rel_candidate(c, families, back) for c in proposed[:SHOWN])}{more}'
+            f'{"".join(self._rel_candidate(conn, c, families, back) for c in proposed[:SHOWN])}{more}'
             f'{search}'
         )
 
@@ -154,6 +161,7 @@ class RelationPages:
         cards = "".join(
             f'<div class="card" {self._rel_pane(here["rep"], f["rep"])}><p><strong>{self._rel_name(f)}</strong> <span class="muted">({self._rel_span(f)})</span> '
             f'<a href="/diff?a={here["rep"]}&amp;b={f["rep"]}">Compare the newest versions</a></p>'
+            f'{self._rel_difference(conn, here["rep"], f["rep"], here, f)}'
             f'<p>{self._rel_buttons(here["rep"], f["rep"], here["name"], f["name"], family_url(digest))}</p></div>'
             for f in sorted(found, key=lambda f: f["lineage"])
         ) or f'<p class="muted">No lineage is called {e(wanted)} in the same language.</p>'
@@ -194,7 +202,7 @@ class RelationPages:
             else f'<a href="{e(url(all="1", page=""))}">Also third-party and unknown code ({len(proposed) - len(own)} more)</a>'
         )
         back = url(page=str(page) if page > 1 else "")  # as the list was opened: it finds its place by it
-        cards = "".join(self._rel_candidate(c, families, back) for c in shown[(page - 1) * SHOWN:page * SHOWN])
+        cards = "".join(self._rel_candidate(conn, c, families, back) for c in shown[(page - 1) * SHOWN:page * SHOWN])
         pager = []
         if page > 1:
             pager.append(f'<a href="{e(url(page=str(page - 1)))}">Previous</a>')

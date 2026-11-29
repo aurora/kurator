@@ -84,6 +84,10 @@ distrobox enter kurator -- python3 -I tests/test_relations.py
 ```
 
 ```bash
+distrobox enter kurator -- python3 -I tests/test_differences.py
+```
+
+```bash
 distrobox enter kurator -- python3 -I tests/test_buildability.py
 ```
 
@@ -168,6 +172,7 @@ one is reported clearly. `tests/test_tools.py` checks that the two agree.
 | `src/kurator/classify.py` | Derive locations, kinds, authorship proposals, version lineages |
 | `src/kurator/pascal.py` | Language-specific parsing |
 | `src/kurator/similarity.py` | How much two source files have in common, line by line |
+| `src/kurator/differences.py` | What differs between two files, told by rules: only the name, comments or texts, or which lines and routines |
 | `src/kurator/relations.py` | Proposals of related lineages across names, derived by `classify` (ADR-0032) |
 | `src/kurator/relationchoices.py` | The owner's word on two lineages: same history, branch, unrelated (ADR-0032) |
 | `src/kurator/review_relations.py` | Review pages for related lineages: open proposals, choices, card on the lineage page; a mixin |

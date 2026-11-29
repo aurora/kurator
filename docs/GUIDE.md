@@ -149,8 +149,8 @@ year from a notice. A `~` marks an estimated year, and an unclear date is shown 
 
 Versions are sometimes kept apart by name, such as a unit `CONTROLS` and later `CONTROLS2`. `classify` proposes
 pairs of lineages with different names that share much code, on the page **Related** and at the foot of each
-lineage page. A proposal shows how much is shared, the dates, which programs use either name, and a link to
-compare the most alike versions. It suggests one of four kinds:
+lineage page. A proposal shows how much is shared, the dates, which programs use either name, a line on what differs,
+and a link to compare the most alike versions. It suggests one of four kinds:
 
 On a wide screen the differences of the selected proposal appear beside the list: click a proposal, or move
 with `j` and `k`. After a choice the list stays where you were.
@@ -161,6 +161,13 @@ with `j` and `k`. After a choice the list stays where you were.
 | successor | the later one grew out of the earlier and took its place |
 | branch | one grew out of the other, and both were in use or changed in the same period |
 | shared code only | some code is common, nothing more is claimed |
+
+The line on what differs is worked out by rules from the two most alike versions; no AI is asked. It says
+**Only the name differs**, **Only comments differ**, **Only comments and quoted texts differ**, or how many
+lines each side has of its own. Blanks, case and the two names themselves count as no difference, so the
+numbers can be smaller than in the shown differences. For Pascal it also names the routines that changed or
+exist on one side only. Compiler directives count as code. Treat the routine names as a pointer: in broken
+files, or where `{$IFDEF}` splits a block, they can be wrong.
 
 For a renamed copy, ask whether the older name got newer versions after the other appeared. If not, the new
 name took over: **Same history**. If both went on, or both are used, it is a branch of the older one.
