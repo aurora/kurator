@@ -24,7 +24,8 @@ MARKED_SHOWN = 40
 
 
 class LineagePages:
-    """Needs `layout`, `usage` and `_hash` from the server class, and `_project_card` from `ProjectPages`."""
+    """Needs `layout`, `usage` and `_hash` from the server class, and `_project_card` from `ProjectPages`
+    and `_relation_card` from `RelationPages`."""
 
     def page_queue(self, conn, query) -> str:
         tab = query.get("tab", "todo")
@@ -170,6 +171,7 @@ class LineagePages:
             self._versions_table(members, family_url(rep))
             + f'<div class="grid2">{self._evidence(conn, members)}{self._dependencies(conn, family, members)}</div>'
             + self._other_lineages(conn, family, rep)
+            + self._relation_card(conn, family, rep)
         ))
         return self.layout(title, "".join(body))
 

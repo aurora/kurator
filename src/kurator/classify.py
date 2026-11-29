@@ -17,8 +17,9 @@ from .filetypes import KINDS, extension_of as _ext
 from .pascal import looks_like_pascal, parse_pascal
 from .namecodec import AUTO, NameResolver, build_name_rules, decode_name
 from .scan import blob_path
+from .relations import find_candidates
 from .similarity import comparable_lines, jaccard
-from .textcodec import DEFAULT_ENCODING, apply_encodings, build_rules, decode, encoding_of
+from .textcodec import DEFAULT_ENCODING, apply_encodings, build_rules, decode
 
 MAX_TEXT_BYTES = 4_000_000
 FIRST_PLAUSIBLE_YEAR = 1981
@@ -482,5 +483,6 @@ def classify(conn: sqlite3.Connection, workspace: Path, config: Config, log=prin
     log(f"  {_propagate_authorship(conn)} files next to own code marked as likely own")
     log(f"  {build_families(conn, workspace)} lineage groups built")
     log(f"  {_spread_family_authorship(conn)} more versions assigned through their family")
+    log(f"  {find_candidates(conn, workspace)} related lineages proposed")
     classify_done(conn)
     conn.commit()

@@ -80,6 +80,10 @@ distrobox enter kurator -- python3 -I tests/test_projectnames.py
 ```
 
 ```bash
+distrobox enter kurator -- python3 -I tests/test_relations.py
+```
+
+```bash
 distrobox enter kurator -- python3 -I tests/test_buildability.py
 ```
 
@@ -164,6 +168,9 @@ one is reported clearly. `tests/test_tools.py` checks that the two agree.
 | `src/kurator/classify.py` | Derive locations, kinds, authorship proposals, version lineages |
 | `src/kurator/pascal.py` | Language-specific parsing |
 | `src/kurator/similarity.py` | How much two source files have in common, line by line |
+| `src/kurator/relations.py` | Proposals of related lineages across names, derived by `classify` (ADR-0032) |
+| `src/kurator/relationchoices.py` | The owner's word on two lineages: same history, branch, unrelated (ADR-0032) |
+| `src/kurator/review_relations.py` | Review pages for related lineages: open proposals, choices, card on the lineage page; a mixin |
 | `src/kurator/dating.py` | Year estimates from notices and dates in source files |
 | `src/kurator/decisions.py` | Human decisions: store and apply |
 | `src/kurator/ownerdata.py` | Everything the owner decided, named or confirmed, as one file and back, with strict checks (ADR-0004, ADR-0021) |

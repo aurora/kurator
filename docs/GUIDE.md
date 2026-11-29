@@ -145,6 +145,25 @@ On a lineage page you can compare neighbouring versions, **split off** a version
 A version is dated by the first of these that exists: a date you set, a year you marked, the file date, a
 year from a notice. A `~` marks an estimated year, and an unclear date is shown as such.
 
+### Related lineages
+
+Versions are sometimes kept apart by name, such as a unit `CONTROLS` and later `CONTROLS2`. `classify` proposes
+pairs of lineages with different names that share much code, on the page **Related** and at the foot of each
+lineage page. A proposal shows how much is shared, the dates, which programs use either name, and a link to
+compare the most alike versions. It suggests one of four kinds:
+
+| Suggestion | Meaning |
+|---|---|
+| renamed copy | almost the same file under two names |
+| successor | the later one grew out of the earlier and took its place |
+| branch | one grew out of the other, and both were in use or changed in the same period |
+| shared code only | some code is common, nothing more is claimed |
+
+The suggestions follow simple rules and can be wrong. You choose **Same history**, **branched from** (in either
+direction, then the version it started from) or **Unrelated**, and can take it back. **Relate another** finds a
+lineage that was not proposed. For now your choices are only stored: they do not yet change histories or
+exports.
+
 ## 6. When text or names look wrong
 
 Old files use old code pages. The default is CP437 (DOS). Check and change the reading of one file above its

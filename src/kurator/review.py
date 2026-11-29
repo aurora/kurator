@@ -24,6 +24,7 @@ from .review_names import NamePages
 from .review_packages import PackagePages
 from .review_projects import ProjectPages
 from .review_queries import unit_usage
+from .review_relations import RelationPages
 from .review_rules import RulePages
 from .review_server import HOST, make_handler
 from .review_tidy import TidyPages
@@ -42,7 +43,7 @@ PAGES = {
     "/tidy": "page_tidy", "/tidy-publishers": "page_tidy_publishers", "/tidy-libraries": "page_tidy_libraries",
     "/tidy-library": "page_tidy_library", "/tidy-packages": "page_tidy_packages",
     "/tidy-package": "page_tidy_package", "/tidy-rule": "page_tidy_rule", "/package": "page_package", "/unproven": "page_unproven",
-    "/rules": "page_rules", "/rule": "page_rule", "/rule-new": "page_rule_new",
+    "/rules": "page_rules", "/rule": "page_rule", "/rule-new": "page_rule_new", "/relations": "page_relations",
 }
 ACTIONS = {
     "/tidy-pkg-rename": "action_tidy_pkg_rename", "/tidy-pkg-name-reset": "action_tidy_pkg_name_reset",
@@ -63,13 +64,14 @@ ACTIONS = {
     "/encoding-reset": "action_encoding_reset", "/unannotate-detached": "action_unannotate_detached",
     "/rule-create": "action_rule_create", "/rule-confirm": "action_rule_confirm",
     "/rule-reject": "action_rule_reject", "/rule-restore": "action_rule_restore",
-    "/rule-delete": "action_rule_delete",
+    "/rule-delete": "action_rule_delete", "/relate": "action_relate", "/relate-clear": "action_relate_clear",
 }
 
 
 class App(
     LineagePages, BlobPages, BrowsePages, DecisionPages, RulePages, AiPages, PackagePages,
     TidyPages, TidyPackagePages, TidyLibraryPages, TidyPublisherPages, EncodingPages, NamePages, ProjectPages,
+    RelationPages,
 ):
     def __init__(self, workspace: Path, config: Config):
         self.workspace = workspace
@@ -105,7 +107,7 @@ class App(
             f'<title>{e(title)} · Kurator</title><link rel="stylesheet" href="/static/app.css">'
             '<script src="/static/app.js" defer></script></head><body>'
             '<header class="top"><strong>Kurator</strong><nav><a href="/">Review</a>'
-            '<a href="/browse">Files</a><a href="/rules">Rules</a><a href="/ai">AI</a><a href="/packages">Packages</a><a href="/tidy">Tidy</a><a href="/damaged">Damaged</a></nav></header>'
+            '<a href="/relations">Related</a><a href="/browse">Files</a><a href="/rules">Rules</a><a href="/ai">AI</a><a href="/packages">Packages</a><a href="/tidy">Tidy</a><a href="/damaged">Damaged</a></nav></header>'
             f'<main>{notice if self.outdated else ""}{body}</main></body></html>'
         )
 

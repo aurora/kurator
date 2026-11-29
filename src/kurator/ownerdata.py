@@ -17,6 +17,7 @@ from .annotations import export_annotations, import_annotations, reanchor
 from .decisions import AUTHORSHIP_VALUES
 from .preview import decode_text
 from .publishers import add_publisher
+from .relationchoices import KINDS as RELATION_KINDS
 from .restore import safe_rel
 from .scan import blob_path
 from .rules import normalise_pattern
@@ -31,7 +32,7 @@ MAX_TEXT = 2000
 MAX_BASIS = 200
 
 KINDS = (
-    "authorship", "version_dates", "lineage_pins", "project_choices", "encoding_choices", "names_choices", "annotations", "placements", "tidy_names", "tidy_publishers",
+    "authorship", "version_dates", "lineage_pins", "lineage_relations", "project_choices", "encoding_choices", "names_choices", "annotations", "placements", "tidy_names", "tidy_publishers",
     "tidy_exceptions", "package_exceptions", "note_rules", "rule_exceptions",
 )
 
@@ -51,6 +52,7 @@ def export_all(conn: sqlite3.Connection) -> dict[str, list[dict]]:
         "authorship": rows("SELECT * FROM decision ORDER BY hash"),
         "version_dates": rows("SELECT * FROM version_date ORDER BY hash"),
         "lineage_pins": rows("SELECT * FROM lineage_pin ORDER BY hash"),
+        "lineage_relations": rows("SELECT * FROM lineage_relation ORDER BY first, second"),
         "project_choices": rows("SELECT * FROM project_choice ORDER BY hash"),
         "encoding_choices": rows("SELECT * FROM encoding_choice ORDER BY hash"),
         "names_choices": rows("SELECT * FROM names_choice ORDER BY hash"),
@@ -103,6 +105,18 @@ def _pin(conn, row) -> bool:
     if not (_hash(row.get("hash")) and _text(row.get("label"), MAX_KEY)):
         return False
     conn.execute("INSERT OR REPLACE INTO lineage_pin VALUES (?,?)", (row["hash"], row["label"]))
+    return True
+
+
+def _lineage_relation(conn, row) -> bool:
+    first, second, kind = row.get("first"), row.get("second"), row.get("kind")
+    if not (_hash(first) and _hash(second) and first != second and kind in RELATION_KINDS
+            and _text(row.get("chosen_at"), 40)):
+        return False
+    conn.execute(
+        "INSERT OR REPLACE INTO lineage_relation(first, second, kind, chosen_at) VALUES (?,?,?,?)",
+        (first, second, kind, row["chosen_at"]),
+    )
     return True
 
 
@@ -227,7 +241,7 @@ def _rule_exception(conn, row) -> bool:
 # The rules come before their exceptions.
 _IMPORTERS: tuple[tuple[str, Callable], ...] = (
     ("authorship", _authorship), ("version_dates", _version_date), ("lineage_pins", _pin),
-    ("project_choices", _project_choice), ("encoding_choices", _encoding_choice),
+    ("lineage_relations", _lineage_relation), ("project_choices", _project_choice), ("encoding_choices", _encoding_choice),
     ("names_choices", _names_choice),
     ("placements", _placement),
     ("tidy_names", _name), ("tidy_publishers", _publisher), ("tidy_exceptions", _tidy_exception),

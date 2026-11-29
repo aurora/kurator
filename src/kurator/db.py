@@ -230,6 +230,27 @@ CREATE TABLE IF NOT EXISTS family_member (
     date_source TEXT NOT NULL       -- manual, marked and notice (year only), file, none
 );
 CREATE INDEX IF NOT EXISTS family_member_hash ON family_member(hash);
+-- Derived: pairs of lineages with different names that share much code (ADR-0032).
+CREATE TABLE IF NOT EXISTS relation_candidate (
+    first TEXT NOT NULL,            -- the most alike versions, of the older lineage and of the other
+    second TEXT NOT NULL,
+    similarity REAL NOT NULL,
+    containment REAL NOT NULL,
+    shared INTEGER NOT NULL,
+    kind TEXT NOT NULL,             -- the suggestion: copy, successor, branch, shared
+    same_folder INTEGER NOT NULL,
+    users_first INTEGER NOT NULL,
+    users_second INTEGER NOT NULL
+);
+-- The owner's word on two lineages (ADR-0032). Human input, keyed by the hashes of one version of each. For a
+-- branch `first` is the version of the parent that it forked from.
+CREATE TABLE IF NOT EXISTS lineage_relation (
+    first TEXT NOT NULL,
+    second TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('same', 'branch', 'unrelated')),
+    chosen_at TEXT NOT NULL,
+    PRIMARY KEY (first, second)
+);
 -- A row says that the catalog was upgraded and derived data waits for `kurator classify`.
 CREATE TABLE IF NOT EXISTS needs_classify (id INTEGER PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS text_year (
@@ -239,7 +260,7 @@ CREATE TABLE IF NOT EXISTS text_year (
 );
 """
 
-DERIVED_TABLES = ("location", "pascal_module", "mark", "text_year", "family_member", "family")
+DERIVED_TABLES = ("location", "pascal_module", "mark", "text_year", "relation_candidate", "family_member", "family")
 
 # Columns that came after the first version of a table, in the order of the schema, because classify inserts by
 # position. An upgrade adds them and removes nothing: derived data is only replaced by `kurator classify`.
