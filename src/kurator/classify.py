@@ -17,6 +17,7 @@ from .filetypes import KINDS, extension_of as _ext
 from .pascal import looks_like_pascal, parse_pascal
 from .namecodec import AUTO, NameResolver, build_name_rules, decode_name
 from .scan import blob_path
+from .similarity import comparable_lines, jaccard
 from .textcodec import DEFAULT_ENCODING, apply_encodings, build_rules, decode, encoding_of
 
 MAX_TEXT_BYTES = 4_000_000
@@ -38,7 +39,6 @@ _SET_LIKELY_OWN = (
     "proposal='likely_own', "
     "authorship=COALESCE((SELECT d.authorship FROM decision d WHERE d.hash=blob.hash), 'likely_own')"
 )
-_BOILERPLATE = re.compile(r"(UNIT \w+;|PROGRAM \w+;|INTERFACE|IMPLEMENTATION|BEGIN|END[.;]?|VAR|CONST|TYPE|\{|\})")
 
 
 def _stem(name: str) -> str:
@@ -350,13 +350,6 @@ def _propagate_authorship(conn: sqlite3.Connection) -> int:
     return len(updates)
 
 
-def _lines(conn: sqlite3.Connection, workspace: Path, digest: str) -> frozenset[str]:
-    """Lines for comparing content, without the boilerplate that nearly every file contains."""
-    text = decode(blob_path(workspace, digest).read_bytes(), encoding_of(conn, digest))
-    normalized = (" ".join(line.split()).upper() for line in text.splitlines())
-    return frozenset(line for line in normalized if line and not _BOILERPLATE.fullmatch(line))
-
-
 def _lineages(conn: sqlite3.Connection, workspace: Path, hashes: list[str]) -> list[list[str]]:
     """Separates files of the same name into lineages: similar content belongs together."""
     parent = {h: h for h in hashes}
@@ -367,12 +360,10 @@ def _lineages(conn: sqlite3.Connection, workspace: Path, hashes: list[str]) -> l
             item = parent[item]
         return item
 
-    sets = {h: _lines(conn, workspace, h) for h in hashes}
+    sets = {h: comparable_lines(conn, workspace, h) for h in hashes}
     for i, first in enumerate(hashes):
         for second in hashes[i + 1:]:
-            a, b = sets[first], sets[second]
-            union = len(a | b)
-            if union and len(a & b) / union >= SIMILARITY_THRESHOLD:
+            if jaccard(sets[first], sets[second]) >= SIMILARITY_THRESHOLD:
                 parent[find(first)] = find(second)
     groups = defaultdict(list)
     for item in hashes:

@@ -163,6 +163,7 @@ one is reported clearly. `tests/test_tools.py` checks that the two agree.
 | `src/kurator/salvage.py` | Recover what is possible from damaged archives |
 | `src/kurator/classify.py` | Derive locations, kinds, authorship proposals, version lineages |
 | `src/kurator/pascal.py` | Language-specific parsing |
+| `src/kurator/similarity.py` | How much two source files have in common, line by line |
 | `src/kurator/dating.py` | Year estimates from notices and dates in source files |
 | `src/kurator/decisions.py` | Human decisions: store and apply |
 | `src/kurator/ownerdata.py` | Everything the owner decided, named or confirmed, as one file and back, with strict checks (ADR-0004, ADR-0021) |
