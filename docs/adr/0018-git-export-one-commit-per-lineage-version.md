@@ -1,6 +1,6 @@
 # ADR-0018 — Git export: one commit per lineage version
 
-- Status: Accepted
+- Status: Accepted; branches amended by ADR-0032
 - Date: 2026-11-08
 - Deciders: Harald Lapp (owner)
 

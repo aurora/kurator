@@ -1,6 +1,6 @@
 # ADR-0029 — The layout of the project export is chosen per export: repositories or a monorepo
 
-- Status: Accepted
+- Status: Accepted; branch lineages amended by ADR-0032
 - Date: 2026-11-26
 - Deciders: Harald Lapp (owner)
 
