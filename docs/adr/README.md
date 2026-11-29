@@ -5,6 +5,9 @@ that supersedes the old one (and mark the old one `Superseded by ADR-XXXX`).
 
 Template: Status · Context · Decision · Consequences · Alternatives · Related.
 
+File and folder names quoted from the first archive are invented stand-ins. They replaced the real names before
+publication; no decision changed.
+
 | ADR | Title | Status |
 |---|---|---|
 | [0001](0001-content-addressed-catalog-with-provenance.md) | Content-addressed catalog with full provenance | Accepted |
