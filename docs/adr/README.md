@@ -24,7 +24,7 @@ publication; no decision changed.
 | [0012](0012-rules-from-annotations-propose-in-bulk.md) | Rules from annotations propose in bulk | Accepted |
 | [0013](0013-ask-for-evidence-when-deciding-against-a-proposal.md) | Ask for evidence when deciding against a proposal | Accepted |
 | [0014](0014-file-type-detection-is-data-and-modules.md) | File type detection is data and modules, not fixed code | Accepted |
-| [0015](0015-ai-suggestions-quote-their-evidence-through-any-provider.md) | AI suggestions quote their evidence, through any provider | Accepted; answer format amended by ADR-0016 |
+| [0015](0015-ai-suggestions-quote-their-evidence-through-any-provider.md) | AI suggestions quote their evidence, through any provider | Accepted; amended by ADR-0016 and ADR-0033 |
 | [0016](0016-the-model-finds-quotes-and-kurator-derives-the-value.md) | The model finds quotes, Kurator derives the value | Accepted; amended by ADR-0031 |
 | [0017](0017-package-credit-proposes-authorship-for-the-files-around-it.md) | Package credit proposes authorship for the files around it | Accepted; amended by ADR-0031 |
 | [0018](0018-git-export-one-commit-per-lineage-version.md) | Git export: one commit per lineage version | Accepted; amended by ADR-0032 |
@@ -42,6 +42,7 @@ publication; no decision changed.
 | [0030](0030-the-owner-names-or-excludes-projects-on-the-lineage-page.md) | The owner names or excludes a project on the lineage page | Accepted |
 | [0031](0031-an-owner-outranks-an-author-and-mixed-names-stay-open.md) | An owner outranks an author, and foreign names beside yours stay open | Accepted |
 | [0032](0032-related-lineages-are-proposed-and-the-owner-confirms-them.md) | Related lineages are proposed, and the owner confirms how they are related | Accepted |
+| [0033](0033-the-owner-asks-the-ai-what-changed-between-two-related-files.md) | The owner asks the AI what changed between two related files | Accepted |
 
 ## Numbering
 
