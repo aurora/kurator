@@ -1,4 +1,4 @@
-"""The gate before any AI request (ADR-0015): what may be sent, decided in code and without a request.
+"""The gate before any AI request (ADR-0015, ADR-0033): what may be sent, decided in code and without a request.
 
 Nothing here talks to a provider. It only builds the list of what would be sent, and counts what is held
 back and why, so the owner sees both before a run.
@@ -11,6 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from .config import Config
+from .differences import MAX_LINES, hunks
 
 SENDABLE_KINDS = ("source", "text", "document", "config")
 HEAD_CHARS = 4000  # authorship evidence sits in headers
@@ -19,6 +20,9 @@ ASKED_PROPOSALS = ("likely_own",)  # and no proposal at all
 REASON_SENSITIVE = "sensitive path"
 REASON_PERSONAL = "looks like personal data"
 REASON_NOT_TEXT = "not readable as text"
+REASON_KIND = "not a text file"
+REASON_SAME = "no line differs"
+REASON_TOO_LARGE = "the files are too large to compare"
 
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _PHONE = re.compile(
@@ -113,3 +117,45 @@ def plan_run(conn: sqlite3.Connection, config: Config, load_text: Callable[[str]
         else:
             plan.withheld[reason] += 1
     return plan
+
+
+@dataclass
+class Pair:
+    """All that leaves the machine to ask what differs between two contents: the differing places, with a few
+    lines around them. No name, no path."""
+    first: str
+    second: str
+    places: list[list[tuple[str, str]]]  # (marker, line), see `differences.hunks`
+
+    @property
+    def text(self) -> str:
+        return "\n".join("\n".join(["@@", *(marker + line for marker, line in place)]) for place in self.places)
+
+
+def gate_pair(
+    conn: sqlite3.Connection, config: Config, first: str, second: str, load_text: Callable[[str], str | None]
+) -> tuple[Pair | None, str | None]:
+    """What may leave the machine about two contents (ADR-0033), or the reason it is held back. Kind and place
+    of both are checked before either is read. A difference over the limit is held back whole, never cut."""
+    for digest in (first, second):
+        row = conn.execute("SELECT kind FROM blob WHERE hash=?", (digest,)).fetchone()
+        if row is None or row["kind"] not in SENDABLE_KINDS:
+            return None, REASON_KIND
+    if _is_sensitive(conn, config, first) or _is_sensitive(conn, config, second):
+        return None, REASON_SENSITIVE
+    texts = [load_text(first), load_text(second)]
+    if None in texts:
+        return None, REASON_NOT_TEXT
+    one, two = (text.replace("\r", "") for text in texts)
+    if one.count("\n") + two.count("\n") > MAX_LINES:
+        return None, REASON_TOO_LARGE
+    pair = Pair(first, second, hunks(one, two))
+    if not pair.places:
+        return None, REASON_SAME
+    limit = config.ai.max_diff_characters
+    if len(pair.text) > limit:
+        return None, f"the difference is larger than {limit} characters"
+    # on the lines without their markers: a "+" or "-" before a number would hide a postal code from the check
+    if looks_personal("\n".join(line for place in pair.places for _, line in place)):
+        return None, REASON_PERSONAL
+    return pair, None

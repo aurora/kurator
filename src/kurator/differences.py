@@ -13,6 +13,7 @@ from .textcodec import decode, encoding_of
 
 LISTED = 6  # routine names shown of each list
 MAX_LINES = 8000  # larger files are not compared
+CONTEXT = 3  # lines shown around a differing one
 
 
 @dataclass
@@ -60,6 +61,18 @@ def compare(first: str, second: str, language: str | None, names: tuple[str, str
         result.gone = [n for n in before if n not in after]
         result.outside = _normal(rest_before, names) != _normal(rest_after, names)
     return result
+
+
+def hunks(first: str, second: str) -> list[list[tuple[str, str]]]:
+    """The places where two texts differ, each as (marker, line) with a few lines around: "-" only in the first,
+    "+" only in the second, " " in both. The lines are those the review shows beside a pair."""
+    found: list[list[tuple[str, str]]] = []
+    for line in difflib.unified_diff(first.split("\n"), second.split("\n"), lineterm="", n=CONTEXT):
+        if line.startswith("@@"):
+            found.append([])
+        elif found:  # the two file headers come before the first place
+            found[-1].append((line[0], line[1:]))
+    return found
 
 
 def between(conn: sqlite3.Connection, workspace: Path, first: str, second: str, language: str | None,

@@ -153,7 +153,8 @@ lineage page. A proposal shows how much is shared, the dates, which programs use
 and a link to compare the most alike versions. It suggests one of four kinds:
 
 On a wide screen the differences of the selected proposal appear beside the list: click a proposal, or move
-with `j` and `k`. After a choice the list stays where you were.
+with `j` and `k`. After a choice the list stays where you were. With an AI provider you can also
+[ask what changed](#ask-what-changed).
 
 | Suggestion | Meaning |
 |---|---|
@@ -196,6 +197,22 @@ shows what would be sent and what is held back; `ai check` tests the provider, `
 confirmation, and `ai show` lists open suggestions. Only the start of a file is sent, without its name or
 path. Sensitive places and files with detected personal data are held back. Names and birth dates inside a
 file are not detected, so a local model is the safer choice.
+
+### Ask what changed
+
+On a card under **Related**, on the foot of a lineage page and in the search there, **Ask AI what changed** asks
+about the two versions the card compares. A confirmation first names the host, the amount of text and, with
+configured prices, the expected cost. One click is one question; nothing is asked on its own.
+
+Sent are the differing lines with three lines around them, from anywhere in the two files, third-party code
+included, without file names or paths. Nothing is sent, and the card says why, if either file lies in a
+sensitive place, if the lines look like personal data, or if the difference is longer than
+`[ai] max_diff_characters` (12000). A pair that differs only in its name has no button.
+
+The answer is a short list of changes, each with a quoted line. Kurator shows a change only if its quote is in
+a line that really differs. **That checks the quote, not the sentence**: read the difference beside it before
+you rely on it. A reading is stored, so nothing is asked twice, and **Dismiss** hides it. It changes no choice,
+proposal or decision and appears in no export.
 
 ## 8. Produce output
 

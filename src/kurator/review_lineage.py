@@ -171,7 +171,7 @@ class LineagePages:
             self._versions_table(members, family_url(rep))
             + f'<div class="grid2">{self._evidence(conn, members)}{self._dependencies(conn, family, members)}</div>'
             + self._other_lineages(conn, family, rep)
-            + self._relation_card(conn, family, rep)
+            + self._relation_card(conn, family, rep, query)
         ))
         return self.layout(title, "".join(body))
 

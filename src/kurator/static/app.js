@@ -18,7 +18,7 @@ document.addEventListener("keydown", (event) => {
 
   const storageKey = () => {
     const params = new URLSearchParams(location.search);
-    params.delete("done");
+    ["done", "aimsg", "aipair"].forEach((name) => params.delete(name)); // they report on a list, they are no other list
     return `kurator-row:${location.pathname}?${params}`;
   };
   const remember = (index) => {
@@ -64,6 +64,12 @@ document.addEventListener("keydown", (event) => {
     const row = event.target.closest(ROWS);
     if (row) select(row);
   });
+
+  // Using a button on a card makes it the place the list returns to.
+  document.addEventListener("submit", (event) => {
+    const row = event.target.closest("[data-preview-url]");
+    if (row) remember(rows.indexOf(row));
+  }, true);
 
   document.addEventListener("keydown", (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey || !paneIsVisible()) return;
@@ -150,7 +156,7 @@ document.addEventListener("keydown", (event) => {
   });
 })();
 
-// Asking the AI about one file. The answer is a redirect with a short message in the address, and the
+// Asking the AI about one file or one pair. The answer is a redirect with a short message in the address, and the
 // view is refreshed without leaving the page. Nothing is sent before the owner confirms.
 document.addEventListener("submit", async (event) => {
   const form = event.target;

@@ -19,6 +19,7 @@ from .review_blob import BlobPages
 from .review_browse import BrowsePages
 from .review_decisions import DecisionPages
 from .review_encoding import EncodingPages
+from .review_explain import ExplainPages
 from .review_lineage import LineagePages
 from .review_names import NamePages
 from .review_packages import PackagePages
@@ -65,13 +66,14 @@ ACTIONS = {
     "/rule-create": "action_rule_create", "/rule-confirm": "action_rule_confirm",
     "/rule-reject": "action_rule_reject", "/rule-restore": "action_rule_restore",
     "/rule-delete": "action_rule_delete", "/relate": "action_relate", "/relate-clear": "action_relate_clear",
+    "/ai-explain": "action_ai_explain", "/ai-explain-dismiss": "action_ai_explain_dismiss",
 }
 
 
 class App(
     LineagePages, BlobPages, BrowsePages, DecisionPages, RulePages, AiPages, PackagePages,
     TidyPages, TidyPackagePages, TidyLibraryPages, TidyPublisherPages, EncodingPages, NamePages, ProjectPages,
-    RelationPages,
+    RelationPages, ExplainPages,
 ):
     def __init__(self, workspace: Path, config: Config):
         self.workspace = workspace

@@ -91,6 +91,18 @@ CREATE TABLE IF NOT EXISTS ai_suggestion (
     created_at TEXT NOT NULL,
     PRIMARY KEY (hash, model, prompt_version)
 );
+-- What an AI provider read in the difference of two contents (ADR-0033). Asking costs money, so this is not
+-- derived data. It changes nothing else.
+CREATE TABLE IF NOT EXISTS ai_reading (
+    first TEXT NOT NULL,            -- the two contents in the order they were sent
+    second TEXT NOT NULL,
+    model TEXT NOT NULL,
+    prompt_version INTEGER NOT NULL,
+    status TEXT NOT NULL,           -- open, dismissed, unverified (quotes failed the check), none
+    points TEXT NOT NULL,           -- JSON: side (first or second), the verified quote, the model's sentence
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (first, second, model, prompt_version)
+);
 -- Contents the owner removed from the list of one credit document (ADR-0017). Human input, like decisions.
 CREATE TABLE IF NOT EXISTS package_exception (
     doc_hash TEXT NOT NULL,

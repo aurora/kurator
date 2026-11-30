@@ -60,6 +60,10 @@ distrobox enter kurator -- python3 -I tests/test_aisuggest.py
 ```
 
 ```bash
+distrobox enter kurator -- python3 -I tests/test_aiexplain.py
+```
+
+```bash
 distrobox enter kurator -- python3 -I tests/test_packages.py
 ```
 
@@ -183,11 +187,13 @@ one is reported clearly. `tests/test_tools.py` checks that the two agree.
 | `src/kurator/rules.py` | Patterns from annotations, their hits and conflicts (ADR-0012) |
 | `src/kurator/review_rules.py` | Review pages for rules, as a mixin of the server class |
 | `src/kurator/filetypes.py` | Extension tables for kinds and languages, with the configured overrides (ADR-0014) |
-| `src/kurator/aigate.py` | What may be sent to an AI provider, decided before any request (ADR-0015) |
+| `src/kurator/aigate.py` | What may be sent to an AI provider, decided before any request (ADR-0015, ADR-0033) |
 | `src/kurator/aisettings.py` | The `[ai]` section: providers, limits, checks on the settings |
 | `src/kurator/aiclient.py` | One question to a provider over the OpenAI-style protocol, with the key from the environment |
 | `src/kurator/aisuggest.py` | Prompt, quote check, and the run that stores AI suggestions (ADR-0015, ADR-0016) |
 | `src/kurator/review_ai.py` | Review pages for AI suggestions: card, accept or dismiss, list; a mixin |
+| `src/kurator/aiexplain.py` | The AI reading of what differs between two files: prompt, quote check, storage (ADR-0033) |
+| `src/kurator/review_explain.py` | The button and the AI reading on a card of related lineages; a mixin |
 | `src/kurator/packages.py` | Package credit: what a credit document would cover, conflicts, confirming (ADR-0017) |
 | `src/kurator/review_projects.py` | Review card of a program lineage: name its project or exclude it; a mixin |
 | `src/kurator/review_packages.py` | Review pages for package credit: documents, list per document, confirm and remove; a mixin |

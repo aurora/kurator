@@ -82,8 +82,11 @@ def format_estimate(estimate: Estimate) -> str:
     )
     if estimate.cost is None:
         return size + " No cost shown: set price_input_per_million and price_output_per_million for this provider."
-    amount = f"{estimate.cost:.4f}".rstrip("0").rstrip(".") if estimate.cost >= 0.0001 else "less than 0.0001"
-    return f"{size}\nExpected cost: about {amount} {estimate.currency}".rstrip() + ", from the prices in kurator.toml. The provider's bill counts."
+    return f"{size}\nExpected cost: about {amount(estimate.cost)} {estimate.currency}".rstrip() + ", from the prices in kurator.toml. The provider's bill counts."
+
+
+def amount(cost: float) -> str:
+    return f"{cost:.4f}".rstrip("0").rstrip(".") if cost >= 0.0001 else "less than 0.0001"
 
 
 def parse_answer(raw: str) -> tuple[list[str], str]:

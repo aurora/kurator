@@ -96,6 +96,7 @@ require_evidence = true
 [ai]
 max_requests = 200        # most questions per run
 max_characters = 400000   # most text sent per run (the start of each file only)
+max_diff_characters = 12000  # most text of one question about what differs between two files
 # provider = "openrouter"
 #
 # [ai.providers.openrouter]

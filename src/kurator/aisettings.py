@@ -1,4 +1,4 @@
-"""The `[ai]` section of kurator.toml (ADR-0015): which provider to use, and the limits of a run.
+"""The `[ai]` section of kurator.toml (ADR-0015, ADR-0033): which provider to use, and the limits.
 
 A provider holds the *name* of the environment variable with the key, never the key itself.
 """
@@ -10,7 +10,7 @@ PROTOCOLS = ("openai",)
 LOOPBACK = ("localhost", "127.0.0.1", "::1")
 MAX_CURRENCY = 8
 _PROVIDER_KEYS = {"protocol", "base_url", "model", "api_key_env", "json_mode", "min_interval_seconds", "price_input_per_million", "price_output_per_million", "currency"}
-_AI_KEYS = {"provider", "providers", "max_requests", "max_characters"}
+_AI_KEYS = {"provider", "providers", "max_requests", "max_characters", "max_diff_characters"}
 
 
 @dataclass
@@ -34,6 +34,7 @@ class AiSettings:
     providers: dict[str, Provider] = field(default_factory=dict)
     max_requests: int = 200
     max_characters: int = 400_000
+    max_diff_characters: int = 12_000  # one question about what differs between two files (ADR-0033)
 
     def chosen(self) -> Provider | None:
         return self.providers.get(self.provider) if self.provider else None
@@ -92,7 +93,7 @@ def build_ai_settings(table: dict) -> AiSettings:
     if chosen is not None and chosen not in providers:
         raise ValueError(f"[ai]: provider {chosen!r} has no section [ai.providers.{chosen}]")
     limits = {}
-    for key in ("max_requests", "max_characters"):
+    for key in ("max_requests", "max_characters", "max_diff_characters"):
         value = table.get(key, getattr(defaults, key))
         if not isinstance(value, int) or isinstance(value, bool) or value < 1:
             raise ValueError(f"[ai]: {key} must be a whole number of at least 1")
